@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Omarchy's top bar on macOS, widget for widget:
-#   left    omarchy.menu, omarchy.workspaces, + the focused-window title
+#   left    omarchy.menu, omarchy.workspaces
 #   center  omarchy.indicators, omarchy.clock, omarchy.system-update
 #   right   omarchy.bluetooth, .network, .audio, .monitor, .power
 # (Omarchy also puts omarchy.tray leftmost in the right section; macOS has no
-# equivalent. The title is the one addition Omarchy does not have - it is the
-# only feedback about which window is focused, since Cmd+Tab stays the macOS
-# app switcher. It is event-driven, not the old 2s poll.)
+# equivalent.)
 #
 # height=26 is Style.bar.sizeHorizontal; ~/.aerospace.toml outer.top must stay 26+10=36.
 CONFIG_DIR="$HOME/.config/sketchybar"
@@ -63,14 +61,6 @@ sketchybar --add item workspaces left \
   --set workspaces drawing=off updates=on script="$PLUGIN_DIR/workspaces.sh" \
   --subscribe workspaces aerospace_workspace_change front_app_switched \
                          space_windows_change display_change system_woke
-
-# AeroSpace's on-focus-changed fires aerospace_workspace_change for a focus
-# change inside a workspace as well, so this needs no update_freq.
-sketchybar --add item title left \
-  --set title icon.drawing=off label.color=$MUTED label.max_chars=60 \
-        label.padding_left=12 script="$PLUGIN_DIR/title.sh" \
-  --subscribe title front_app_switched aerospace_workspace_change \
-                    space_windows_change display_change system_woke
 
 # --- center: indicators, clock, system-update ---------------------------
 sketchybar --add item indicators center \

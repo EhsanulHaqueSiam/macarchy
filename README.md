@@ -144,7 +144,7 @@ sibling columns back.
 Omarchy's widget set, in Omarchy's order:
 
 ```
- 1 2 3 4 5  window title        indicators  clock  updates        bluetooth  wifi  audio  display  power
+ 1 2 3 4 5                      indicators  clock  updates        bluetooth  wifi  audio  display  power
 ```
 
 Workspaces follow Omarchy's own rules: 1-5 always shown, plus any occupied one up to 10, the focused one drawn as a dot rather than its number, empty ones at half opacity.
