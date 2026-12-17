@@ -7,7 +7,8 @@
 # comment says otherwise.
 #
 # OWNERSHIP - this file and ~/.config/skhd/skhdrc are strictly disjoint:
-#   AeroSpace  = native AeroSpace commands (no process spawn, lowest latency).
+#   AeroSpace  = native AeroSpace commands (no process spawn, lowest latency;
+#                the resize chords chain a float helper, see there).
 #   skhd       = anything that runs a program, plus key synthesis (⌥C/⌥V/⌥X/⌥A).
 # Never bind the same chord in both; both would fire. omarchy-mac-doctor checks.
 #
@@ -25,6 +26,9 @@ after-startup-command = [
   # Start skhd only if it is down. A restart would kill a healthy skhd, and on a
   # locked screen skhd refuses to start again until unlock (secure input).
   "exec-and-forget /bin/bash -c '/usr/bin/pgrep -xq skhd || /opt/homebrew/bin/skhd --start-service'",
+  # ⌥-drag / ⌥-right-drag (Hyprland's bindm), tiles included. Started here so it
+  # runs on AeroSpace's Accessibility grant; it exits when AeroSpace quits.
+  "exec-and-forget /bin/bash -c '/usr/bin/pkill -x omarchy-mac-mouse; exec $HOME/.local/bin/omarchy-mac-mouse'",
 ]
 
 # Keep both normalizations on. AeroSpace's guide recommends them for anyone who
@@ -44,8 +48,10 @@ automatically-unhide-macos-hidden-apps = true
 # window is moved away silently (⌥⇧⌘<n>) without a workspace switch.
 on-focus-changed = ['exec-and-forget /opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change']
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+# The pgrep tail relaunches omarchy-mac-mouse (after a crash or `make mouse`)
+# on the next workspace switch; it must start from AeroSpace to get its grant.
 exec-on-workspace-change = ['/bin/bash', '-c',
-  '/opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE PREV_WORKSPACE=$AEROSPACE_PREV_WORKSPACE']
+  '/opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE PREV_WORKSPACE=$AEROSPACE_PREV_WORKSPACE; /usr/bin/pgrep -xq omarchy-mac-mouse || { $HOME/.local/bin/omarchy-mac-mouse >/dev/null 2>&1 & }']
 
 # Omarchy's float rules. Apply to already-open windows with:
 #   aerospace reload-config && aerospace run-callback --for-every-window on-window-detected
@@ -58,9 +64,14 @@ on-window-detected = [
   { if = 'test %{app-bundle-id} = com.apple.ScreenSharing',       run = ['layout floating'] },
   { if = 'test %{app-bundle-id} = com.apple.DigitalColorMeter',   run = ['layout floating'] },
   { if = 'test %{app-bundle-id} = com.apple.screenshot.launcher', run = ['layout floating'] },
-  { if = 'test %{app-bundle-id} = com.raycast.macos',             run = ['layout floating'] },
+  { if = 'test %{app-bundle-id} = com.abueammar.tinycast',        run = ['layout floating'] },
   { if = 'test %{app-bundle-id} = com.localsend.localsend_app',   run = ['layout floating'] },
   { if = 'test %{app-name} ~= qemu', run = ['layout floating'] },
+  # Omarchy's pip.lua and its mpv float. PiP has no bundle of its own: Chrome,
+  # Safari and Zen all title it "Picture in Picture" (or "Picture-in-Picture").
+  { if = "test %{window-title} ~= '^Picture.in.Picture$'", run = ['layout floating'] },
+  # brew's mpv is a bare binary: no bundle id, so match its name.
+  { if = 'test %{app-name} = mpv',                          run = ['layout floating'] },
   # Catch-all, LAST: only windows that matched no float rule reach it.
   # Reproduces Hyprland's dwindle nesting; see the script for the why.
   # AeroSpace stops at the FIRST matching callback unless
@@ -123,10 +134,12 @@ alt-ctrl-f = 'fullscreen --no-outer-gaps'             # Tiled full screen
 alt-cmd-f = 'macos-native-fullscreen'                 # Full width (macOS native fullscreen)
 alt-o = 'layout floating'                             # Pop window out (float; macOS cannot pin)
 alt-l = 'layout --root tiles accordion'               # Toggle workspace layout
+alt-cmd-l = 'layout --root tiles accordion'           # Cycle workspace layout back (two layouts: same as ⌥L)
 
 alt-left = 'focus --boundaries-action wrap-around-the-workspace left'    # Focus on left window
 alt-right = 'focus --boundaries-action wrap-around-the-workspace right'  # Focus on right window
-alt-up = 'focus --boundaries-action wrap-around-the-workspace up'        # Focus on above window
+# alt-up (focus above) lives in skhdrc: T3 Code's composer uses ⌥↑ itself, and
+# only skhd can pass a chord through per app.
 alt-down = 'focus --boundaries-action wrap-around-the-workspace down'    # Focus on below window
 
 alt-shift-left = 'swap --wrap-around left'    # Swap window to the left
@@ -152,23 +165,26 @@ alt-ctrl-left = 'focus --boundaries-action wrap-around-the-workspace dfs-prev'  
 alt-ctrl-right = 'focus --boundaries-action wrap-around-the-workspace dfs-next'     # Move grouped window focus right
 alt-cmd-1 = 'focus --dfs-index 0'  # Switch to group window 1
 alt-cmd-2 = 'focus --dfs-index 1'  # Switch to group window 2
-alt-cmd-3 = 'focus --dfs-index 2'  # Switch to group window 3
-alt-cmd-4 = 'focus --dfs-index 3'  # Switch to group window 4
+# alt-cmd-3 and alt-cmd-4 live in skhdrc: T3 Code's usage page uses them.
 alt-cmd-5 = 'focus --dfs-index 4'  # Switch to group window 5
 
 # --- resize -------------------------------------------------------------
-alt-minus = 'resize smart -100'                      # Expand window left
-alt-equal = 'resize smart +100'                      # Shrink window left
-alt-shift-minus = 'resize smart-opposite -100'       # Shrink window up
-alt-shift-equal = 'resize smart-opposite +100'       # Expand window down
-alt-cmd-minus = 'resize smart -25'                   # Expand window left a little
-alt-cmd-equal = 'resize smart +25'                   # Shrink window left a little
-alt-shift-cmd-minus = 'resize smart-opposite -25'    # Shrink window up a little
-alt-shift-cmd-equal = 'resize smart-opposite +25'    # Expand window down a little
-alt-ctrl-minus = 'resize smart -300'                 # Expand window left a lot
-alt-ctrl-equal = 'resize smart +300'                 # Shrink window left a lot
-alt-ctrl-shift-minus = 'resize smart-opposite -300'  # Shrink window up a lot
-alt-ctrl-shift-equal = 'resize smart-opposite +300'  # Expand window down a lot
+# AeroSpace's resize refuses floating windows, so each chord runs it and then
+# omarchy-mac-float, which resizes only a floating window (width for smart,
+# height for smart-opposite) and exits at once for a tiled one. The array is a
+# sequence: exec-and-forget is only legal as a whole command, never after &&.
+alt-minus = ['resize smart -100', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float -100 0']  # Expand window left
+alt-equal = ['resize smart +100', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 100 0']  # Shrink window left
+alt-shift-minus = ['resize smart-opposite -100', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 0 -100']  # Shrink window up
+alt-shift-equal = ['resize smart-opposite +100', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 0 100']  # Expand window down
+alt-cmd-minus = ['resize smart -25', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float -25 0']  # Expand window left a little
+alt-cmd-equal = ['resize smart +25', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 25 0']  # Shrink window left a little
+alt-shift-cmd-minus = ['resize smart-opposite -25', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 0 -25']  # Shrink window up a little
+alt-shift-cmd-equal = ['resize smart-opposite +25', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 0 25']  # Expand window down a little
+alt-ctrl-minus = ['resize smart -300', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float -300 0']  # Expand window left a lot
+alt-ctrl-equal = ['resize smart +300', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 300 0']  # Shrink window left a lot
+alt-ctrl-shift-minus = ['resize smart-opposite -300', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 0 -300']  # Shrink window up a lot
+alt-ctrl-shift-equal = ['resize smart-opposite +300', 'exec-and-forget $HOME/.local/bin/omarchy-mac-float 0 300']  # Expand window down a lot
 
 # --- workspaces ---------------------------------------------------------
 alt-1 = 'workspace 1'   # Switch to workspace 1
@@ -217,6 +233,11 @@ alt-shift-cmd-left = 'move-workspace-to-monitor --wrap-around prev'   # Move wor
 alt-shift-cmd-right = 'move-workspace-to-monitor --wrap-around next'  # Move workspace to right monitor
 alt-shift-cmd-up = 'move-workspace-to-monitor --wrap-around up'       # Move workspace to up monitor
 alt-shift-cmd-down = 'move-workspace-to-monitor --wrap-around down'   # Move workspace to down monitor
+
+alt-shift-ctrl-left = 'move-node-to-monitor --focus-follows-window --wrap-around left'    # Move window to left monitor
+alt-shift-ctrl-right = 'move-node-to-monitor --focus-follows-window --wrap-around right'  # Move window to right monitor
+alt-shift-ctrl-up = 'move-node-to-monitor --focus-follows-window --wrap-around up'        # Move window to up monitor
+alt-shift-ctrl-down = 'move-node-to-monitor --focus-follows-window --wrap-around down'    # Move window to down monitor
 
 # Omarchy's CTRL+ALT+TAB would be ctrl-alt-tab, which is the SAME chord as
 # alt-ctrl-tab (former workspace). Next-monitor moves to Ctrl+Cmd+Tab.

@@ -21,21 +21,37 @@ if [ "${1:-}" != "--no-brew" ]; then
     brew trust --tap "$t" >/dev/null 2>&1 || true
   done
   brew bundle --file="$REPO/Brewfile"
+  # brew bundle skips an installed formula even when it was built without the
+  # options the Brewfile asks for, so an older install keeps an AutoRaise with
+  # no focus-first, which the AutoRaise config turns into no focus at all.
+  /usr/bin/grep -q -- --with-dexperimental_focus_first "$(brew --prefix)/opt/autoraise/INSTALL_RECEIPT.json" 2>/dev/null ||
+    brew reinstall dimentium/autoraise/autoraise --with-dexperimental_focus_first
 else
   eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
 say "Linking configs (GNU stow)"
 mkdir -p "$HOME/.config" "$HOME/.local/bin" "$HOME/.local/state/sketchybar"
-(cd "$REPO" && stow --restow aerospace skhd sketchybar borders bin zsh autoraise ghostty)  # .stowrc sets --dir/--target
+PKGS="aerospace skhd sketchybar borders bin zsh autoraise ghostty"
+# stow aborts the whole run on a real file where a link should go: a fresh
+# Mac's own ~/.zshrc, or a link some tool rewrote in place (sed -i does that).
+# Move those aside instead. A path that already resolves into the repo (a link,
+# or a file inside a linked directory) is left alone.
+for pkg in $PKGS; do
+  (cd "$REPO/stow/$pkg" && find . -type f | sed 's|^\./||') | while read -r f; do
+    t="$HOME/$f"
+    { [ -e "$t" ] || [ -L "$t" ]; } || continue
+    [ "$(realpath "$t" 2>/dev/null)" = "$(realpath "$REPO/stow/$pkg/$f")" ] && continue
+    b="$t.pre-macarchy.$(date +%Y%m%d%H%M%S)"   # stamped: a later run never overwrites it
+    mv "$t" "$b" && echo "  moved aside: ~/$f -> ${b/#$HOME/~} (merge it back by hand if needed)"
+  done
+done
+(cd "$REPO" && stow --restow $PKGS)  # .stowrc sets --dir/--target
 
-# AeroSpace's TOML cannot expand $HOME, so exec.env-vars carries absolute paths.
-# stow symlinks the file, so this edits the repo copy - which is correct: your
-# clone should hold your paths.
-if ! /usr/bin/grep -q "PATH = '$HOME/.local/bin" "$HOME/.aerospace.toml"; then
-  say "Rewriting baked-in paths for $(whoami)"
-  sed -i '' -E "s|/Users/[a-zA-Z0-9._-]+|$HOME|g; s|USER = '[^']*'|USER = '$(whoami)'|" "$HOME/.aerospace.toml"
-fi
+say "Float helper (AeroSpace cannot resize floating windows)"
+make -C "$REPO" float
+say "Mouse helper (⌥-drag and ⌥-right-drag, tiled windows included)"
+make -C "$REPO" mouse
 
 say "macOS defaults"
 "$REPO/macos-defaults.sh"
@@ -48,8 +64,10 @@ skhd --install-service 2>/dev/null || true
 skhd --start-service   2>/dev/null || skhd --restart-service 2>/dev/null || true
 brew services start sketchybar >/dev/null 2>&1 || brew services restart sketchybar >/dev/null 2>&1 || true
 brew services start borders    >/dev/null 2>&1 || brew services restart borders    >/dev/null 2>&1 || true
-brew services start autoraise  >/dev/null 2>&1 || brew services restart autoraise  >/dev/null 2>&1 || true
+# Not brew services: see omarchy-mac-autoraise for why AutoRaise runs a signed copy.
+"$HOME/.local/bin/omarchy-mac-autoraise" restart || true
 open -a AeroSpace 2>/dev/null || true
+open -a Vorssaint 2>/dev/null || true
 sleep 3
 
 say "Health check"

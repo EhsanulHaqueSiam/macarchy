@@ -11,13 +11,17 @@ cask "aerospace"
 brew "felixkratz/formulae/borders"
 brew "felixkratz/formulae/sketchybar"
 brew "asmvik/formulae/skhd"
-brew "dimentium/autoraise/autoraise"   # focus follows mouse
+# focus follows mouse; focus_first = focus without raising (AutoRaise config)
+brew "dimentium/autoraise/autoraise", args: ["with-dexperimental_focus_first"]
+cask "vorssaint"                       # per-app volume mixer only (macos-defaults.sh turns the rest off)
+cask "tinycast"                        # launcher + clipboard history (skhd opens it by tinycast:// links)
 
 # used by the bar and the bindings
 brew "blueutil"          # bluetooth widget
 brew "switchaudio-osx"   # audio output switching
 brew "smudge/smudge/nightlight"  # night shift toggle + indicator
 brew "jq"                # every sketchybar plugin
+brew "lua"               # macarchy parity reads Omarchy's own config by running it
 brew "stow"              # this repo's installer
 brew "displayplacer"     # omarchy-mac-scale
 brew "ffmpeg"            # omarchy-mac-transcode

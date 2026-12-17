@@ -55,7 +55,7 @@ for line in open(AERO):
         continue
     if table != "[mode.main.binding]" or not sec:
         continue
-    m = re.match(r"^([a-z0-9-]+)\s*=\s*'([^']*)'\s*(?:#\s*(.*))?$", s)
+    m = re.match(r"^([a-z0-9-]+)\s*=\s*\[?'([^']*)'[^#]*(?:#\s*(.*))?$", s)  # 'cmd' or ['cmd', ...]: first cmd
     if m:
         parts = m.group(1).split("-")
         mods = [p for p in parts if p in SYM]

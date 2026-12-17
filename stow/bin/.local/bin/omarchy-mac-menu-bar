@@ -5,7 +5,7 @@
 # SketchyBar sits at CG level 25, above the menu bar's 24, so the auto-hide
 # reveal is hidden behind it. The accessibility API does not care about
 # layering: it can read and click menu items regardless. This is the reliable
-# route, and unlike Raycast it can be verified.
+# route, and it can be verified.
 #
 #   omarchy-mac-menu-bar                 pick a menu, then an item
 #   omarchy-mac-menu-bar File            pick an item from File

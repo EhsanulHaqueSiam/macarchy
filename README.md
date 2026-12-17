@@ -4,7 +4,7 @@ An [Omarchy](https://omarchy.org)-flavoured macOS desktop: Hyprland's window man
 
 This is not Omarchy running on macOS, and it is not affiliated with the Omarchy project. It recreates Omarchy's look, feel and keymap out of native macOS tools.
 
-144 of Omarchy's 152 mappable default bindings work here (95%). Seven are impossible on macOS and listed at the bottom; Obsidian (`⌥⇧O`) is left unbound on purpose.
+`macarchy parity` scores it against the current upstream Omarchy: every default binding, bar widget and look-and-feel setting. On 2026-10-21 that was 222 of the 230 that apply to a Mac (96%); the rest are listed with reasons in `omarchy-parity.tsv`.
 
 <!-- gallery -->
 ## Looks like
@@ -45,11 +45,31 @@ Homebrew refuses to load their formulae otherwise and `brew bundle` fails.
 
 Three things macOS will not let a script do:
 
-- **Privacy & Security > Accessibility**: AeroSpace, borders, AutoRaise
+- **Privacy & Security > Accessibility** (macOS 27 titles it "Device Control and Data Access"): AeroSpace, borders, AutoRaise
 - **Privacy & Security > Input Monitoring**: skhd
 - **Control Center > Menu Bar Only > Automatically hide and show the menu bar**: Always
 
 Then `omarchy-mac-doctor` should print `all good`.
+
+### Updating
+
+```sh
+git pull && ./install.sh
+```
+
+Configs are symlinks, so a pull changes them at once. `install.sh` does the rest
+and is safe to re-run: new Brewfile entries, the AutoRaise focus-first build
+(`brew bundle` alone keeps an older build), the float helper, macOS defaults,
+service restarts, then the health check. A real file where a link should go,
+such as your own `~/.zshrc` or a link some tool rewrote in place, is moved to
+`<name>.pre-macarchy.<stamp>` instead of aborting the run.
+
+AutoRaise keeps its Accessibility grant across upgrades. Brew's binary is ad-hoc
+signed under a versioned path, so macOS would treat every build as a new app;
+`omarchy-mac-autoraise` copies each build to `~/.local/libexec/macarchy`, signs
+it with a local certificate and runs it from its own LaunchAgent
+(`macarchy.autoraise`) instead of `brew services`. Grant it once. The doctor
+checks the build, the copy and the grant.
 
 ## Layout
 
@@ -71,7 +91,8 @@ macarchy/
     ├── borders/    .config/borders/bordersrc
     ├── autoraise/  .config/AutoRaise/config
     ├── ghostty/    .config/ghostty/{config,themes/last-horizon}
-    └── bin/        .local/bin/omarchy-mac-*        (39 helpers)
+    └── bin/        .local/bin/omarchy-mac-*        (40 helpers)
+src/omarchy-mac-float.swift   resizes floating windows; `make float` builds it into ~/.local/bin
 ```
 
 Everything in `$HOME` is a symlink back into this repo, so editing a config in
@@ -82,11 +103,13 @@ back the symlinks out without losing anything.
 
 | piece | owns |
 | --- | --- |
-| **AeroSpace** | tiling, focus, workspaces. Native commands only, no process spawn |
+| **AeroSpace** | tiling, focus, workspaces. Native commands only; the one spawn is the float-resize helper chained after `resize` |
 | **skhd** | anything that launches a program, plus key synthesis (⌥C/⌥V/⌥X/⌥A) |
 | **SketchyBar** | the top bar |
 | **JankyBorders** | the active-window border |
-| **AutoRaise** | focus follows mouse, Hyprland style |
+| **AutoRaise** | focus follows mouse without raising, so floating windows stay on top as on Hyprland. Runs as a signed copy (`omarchy-mac-autoraise`) |
+| **omarchy-mac-mouse** | Hyprland's SUPER+mouse. `⌥`-drag lifts a tile out of the layout and drops it into the tile under the pointer, on the pointer's side; `⌥`-right-drag moves the split edge nearest the grab. Floating windows move and resize. Built from `src/`, started by AeroSpace on its Accessibility grant |
+| **Vorssaint** | per-app volume mixer only (`⌥⌃A`, Omarchy's audio panel); `macos-defaults.sh` switches its other features off before first launch |
 
 `~/.aerospace.toml` and `~/.config/skhd/skhdrc` are **strictly disjoint**. A chord bound in both fires twice, so `omarchy-mac-doctor` diffs the two files and fails if they intersect.
 
@@ -107,7 +130,8 @@ back the symlinks out without losing anything.
 | `⌥F` / `⌥⌃F` | fullscreen / tiled fullscreen |
 | `⌥T` / `⌥O` | float toggle / pop out |
 | `⌥G` / `⌥P` | group (accordion) / tabbed vs stacked |
-| `⌥-` `⌥=` | resize (add `⌘` for fine, `⌃` for coarse) |
+| `⌥-` `⌥=` | resize, tiled or floating (add `⌘` for fine, `⌃` for coarse) |
+| `⌥`-drag / `⌥`-right-drag | move / resize a floating window |
 | `⌥Tab` / `⌥⇧Tab` | next / previous workspace |
 | `Alt+Tab` | cycle windows (Omarchy's ALT+TAB; it replaces the macOS app switcher) |
 | `` ⌥` `` | scratchpad (`⌥S` is the Ghostty quick terminal) |
@@ -139,12 +163,30 @@ skip it, because AeroSpace stops at the first matching `on-window-detected` rule
 Remove the last `on-window-detected` entry in `~/.aerospace.toml` to get plain
 sibling columns back.
 
+## Floating windows
+
+Dialogs, popups, settings windows and the apps in the `on-window-detected` float
+rules (Finder, System Settings, Tinycast, picture-in-picture, mpv, ...) open
+floating. `⌥T` toggles any window. Floating windows take no tile, so a new window
+opening behind a dialog still lands where dwindle would put it.
+
+- **Stay on top**: AutoRaise focuses the window under the pointer without
+  raising it, so a dialog stays visible while you read the window behind it.
+  It needs the `--with-dexperimental_focus_first` build the Brewfile asks for.
+- **Resize from the keyboard**: AeroSpace's `resize` refuses floating windows,
+  so every `⌥-`/`⌥=` chord also runs `omarchy-mac-float`, which resizes a
+  floating window (width without `⇧`, height with it) and leaves tiles alone.
+- **Mouse**: `⌥`-drag anywhere in a floating window moves it, `⌥`-right-drag
+  resizes it from the nearest edge or corner. Tiles use AeroSpace's own mouse
+  support: drag the title bar to rearrange, drag the gap between two tiles to
+  resize them.
+
 ## The bar
 
 Omarchy's widget set, in Omarchy's order:
 
 ```
- 1 2 3 4 5                      indicators  clock  updates        bluetooth  wifi  audio  display  power
+ 1 2 3 4 5                      indicators  clock  updates        app tray  bluetooth  wifi  audio  display  power
 ```
 
 Workspaces follow Omarchy's own rules: 1-5 always shown, plus any occupied one up to 10, the focused one drawn as a dot rather than its number, empty ones at half opacity.
@@ -156,6 +198,22 @@ Audio, wifi and bluetooth are interactive, standing in for Omarchy's popout pane
 | audio | mute | output device picker | volume |
 | wifi | known networks, Wi-Fi power | Network settings | |
 | bluetooth | power, connect/disconnect | Bluetooth settings | |
+
+The app tray shows one icon per third-party menu bar status item (Apple's own
+are skipped; the bar has its own controls). Clicking one opens that app's real
+menu. On macOS 27 status items live in MenuBarAgent, which SketchyBar's
+built-in aliases cannot discover, and `_HIHideMenuBar` keeps them off screen,
+so `omarchy-mac-tray` reads them over Accessibility, shows the app's icon, and
+a click AXPresses the native item. It builds a small Swift helper on bar
+reload and rescans every 30 seconds and on wake or display changes. It runs as
+a SketchyBar child, using SketchyBar's grant: enable **sketchybar** in System
+Settings → Privacy & Security → **Device Control and Data Access** (called
+Accessibility on older macOS; macOS asks for your password), then restart
+SketchyBar. The grant is keyed to brew's Cellar path, so a sketchybar upgrade
+needs it again.
+
+Errors go to `~/.local/state/sketchybar/tray/error.log`. Without the grant
+the tray stays empty and the rest of the bar keeps working.
 
 Colours come from the active Omarchy theme (`omarchy-mac-colors` reads its `colors.toml`), so `⌥⇧⌃Space` restyles the bar and the window borders together.
 
@@ -193,6 +251,8 @@ SketchyBar sits at CG level 25, above the menu bar's 24, so the auto-hide reveal
 - Close-all is `⌃⌘⌫`. The Mac key labelled "delete" is backspace.
 - `⌥P` has no macOS analog for pseudotile, so it toggles tabbed vs stacked instead.
 - `⌥O` floats but cannot pin.
+- `⌥`-drag and `⌥`-right-drag work on floating windows only; a tile snaps back. Drag a tile's title bar or edge instead.
+- Clicking a tiled window raises it above a floating one. Hyprland keeps floats on top always; macOS has no way to pin a window without disabling SIP.
 - `⌥⌃X` is Mission Control. Omarchy's dictation toggle has no macOS CLI.
 - `PRINT` is `F13`.
 - Moving an existing window *into* a workspace leaves it as a plain sibling rather than folding it into the spiral; AeroSpace has no callback for a moved window, only a new one. `⌥⌘arrow` nests it, `⌥b` rebalances.
@@ -220,13 +280,30 @@ Any app shortcut that collides with an Omarchy chord loses to the window manager
 | `⌘⌥⏎` | send in background | Tmux |
 | `⌘⌥⇧A` | cycle appearance | Grok |
 | `⌘⌥B` | right panel | (AeroSpace extra removed) |
-| `⌥↑` | focus window above | same: T3's edit-queued-message loses here |
+| `⌥↑` | edit queued message | focus window above |
 
 AeroSpace cannot pass a chord through per app, so a collision with an AeroSpace binding is settled by moving or dropping the binding, not by an exception.
 
 ## Not reproducible on macOS
 
 Window transparency (`⌥⌫`), single-window square aspect, the webcam overlay, laptop-display toggles, scroll-to-switch-workspace, true tabbed groups, Hyprland animations, and F9 push-to-talk dictation (skhd has no key-release event).
+
+## Testing against Omarchy
+
+Two commands, both exit non-zero on a regression:
+
+- `macarchy parity` is the static half. It reads Omarchy's own defaults (a sparse
+  clone of the upstream repo cached in `~/.cache/macarchy/omarchy`, or
+  `--omarchy /usr/share/omarchy` on an Omarchy machine) by running its Lua config
+  against stand-ins, and checks every binding, bar widget and look-and-feel value
+  against this Mac. A binding counts when the same chord does the same job here,
+  or when `omarchy-parity.tsv` says where it went and why (moved, native to
+  macOS, impossible, not applicable). Anything else fails: **missing**, a listed
+  replacement that no longer exists (**broken**), or a chord Omarchy has given a
+  new job (**conflict**). `--json` for the full table.
+- `macarchy verify --windows` is the live half: real key presses and pointer
+  moves on throwaway windows for tiling, focus, popups, floating windows,
+  ⌥-drag, focus without raise, text keys, the clipboard and the audio mixer.
 
 ## Screenshots
 
@@ -255,7 +332,7 @@ macarchy reload            # restart all four services
 ## Startup
 
 At login: AeroSpace (its own login item), skhd, SketchyBar, borders and AutoRaise
-(launchd agents), and Ghostty hidden with no window, so `⌥S` and `⌥Return` work
+(launchd agents; AutoRaise's is `macarchy.autoraise`, not brew's), the mouse helper (started by AeroSpace) and Ghostty (login item, hidden with no window), so `⌥S` and `⌥Return` work
 before anything is opened. `omarchy-mac-doctor` runs 25s after login and posts a
 notification if anything is off. `macos-defaults.sh` also sets `pmset autorestart`
 so a power cut does not leave the Mac off.

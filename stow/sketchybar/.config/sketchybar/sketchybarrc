@@ -2,9 +2,7 @@
 # Omarchy's top bar on macOS, widget for widget:
 #   left    omarchy.menu, omarchy.workspaces
 #   center  omarchy.indicators, omarchy.clock, omarchy.system-update
-#   right   omarchy.bluetooth, .network, .audio, .monitor, .power
-# (Omarchy also puts omarchy.tray leftmost in the right section; macOS has no
-# equivalent.)
+#   right   native app tray, omarchy.bluetooth, .network, .audio, .monitor, .power
 #
 # height=26 is Style.bar.sizeHorizontal; ~/.aerospace.toml outer.top must stay 26+10=36.
 CONFIG_DIR="$HOME/.config/sketchybar"
@@ -73,10 +71,11 @@ sketchybar --add item clock center \
   --set clock icon.drawing=off label.color=$FG update_freq=10 \
         script="$PLUGIN_DIR/clock.sh" click_script="open -a Calendar"
 
+# The click command runs under zsh (omarchy-mac-run), so no bash-only `read -p`.
 sketchybar --add item updates center \
-  --set updates drawing=off icon="" icon.color=$ACCENT update_freq=1800 \
+  --set updates drawing=off icon="󰚰" icon.color=$ACCENT update_freq=1800 \
         script="$PLUGIN_DIR/updates.sh" \
-        click_script="$HOME/.local/bin/omarchy-mac-run 'brew upgrade; mas upgrade; mise up; sketchybar --trigger updates_refresh; echo; read -r -p \"done \"'" \
+        click_script="$HOME/.local/bin/omarchy-mac-run 'brew upgrade; mas upgrade; mise up; sketchybar --trigger updates_refresh; echo; printf \"done \"; read -r'" \
   --subscribe updates updates_refresh system_woke
 
 # --- right: first added sits furthest right ------------------------------
@@ -104,6 +103,19 @@ sketchybar --add item wifi right \
 sketchybar --add item bluetooth right \
   --set bluetooth update_freq=60 script="$PLUGIN_DIR/bluetooth.sh" \
   --subscribe bluetooth mouse.clicked
+
+# Third-party status items sit immediately left of Bluetooth, as in Omarchy's
+# tray. macOS 27 moved them into MenuBarAgent, breaking SketchyBar aliases, so
+# omarchy-mac-tray reads them over Accessibility, shows each app's icon, and a
+# click AXPresses the real item to open its menu. Rescans every 30s, plus
+# reload/wake/display; it only touches the bar when the set of items changes.
+if "$HOME/.local/bin/omarchy-mac-tray" build; then
+  mkdir -p "$STATE/tray"
+  sketchybar --add item tray.driver right \
+    --set tray.driver drawing=off updates=on update_freq=30 \
+      script="\"$HOME/.local/bin/omarchy-mac-tray\" sync 2>\"$STATE/tray/error.log\"" \
+    --subscribe tray.driver system_woke display_change
+fi
 
 # Replay the bar-hidden state that a --reload would otherwise drop.
 [ -r "$STATE/hidden" ] && sketchybar --bar hidden="$(cat "$STATE/hidden")"

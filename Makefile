@@ -2,7 +2,7 @@
 # targets below need no flags.
 PKGS := aerospace skhd sketchybar borders bin zsh autoraise ghostty
 
-.PHONY: help install link relink unlink brew trust defaults colors services doctor verify keys dump docs
+.PHONY: help install link relink unlink float mouse brew trust defaults colors services doctor verify parity keys dump docs
 .DEFAULT_GOAL := help
 
 help:            ## show this help
@@ -19,6 +19,12 @@ relink:          ## re-link after adding or renaming files
 
 unlink:          ## remove the symlinks; the configs stay here in the repo
 	@stow -D $(PKGS) && echo "unlinked: $(PKGS)"
+
+float:           ## build omarchy-mac-float (resizes floating windows) into ~/.local/bin
+	@swiftc -O src/omarchy-mac-float.swift -o $(HOME)/.local/bin/omarchy-mac-float && echo "built omarchy-mac-float"
+
+mouse:           ## build omarchy-mac-mouse (⌥-drag / ⌥-right-drag, tiles included) into ~/.local/bin
+	@swiftc -O src/omarchy-mac-mouse.swift -o $(HOME)/.local/bin/omarchy-mac-mouse && echo "built omarchy-mac-mouse"
 
 brew:            ## install the Brewfile
 	@brew bundle --file=Brewfile
@@ -38,13 +44,16 @@ services:        ## restart aerospace, skhd, sketchybar, borders
 	@skhd --restart-service || true
 	@sketchybar --reload || true
 	@brew services restart borders >/dev/null || true
-	@brew services restart autoraise >/dev/null || true
+	@omarchy-mac-autoraise restart || true
 
 doctor:          ## health check
 	@macarchy doctor
 
 verify:          ## functional regression suite
 	@macarchy verify
+
+parity:          ## score against stock Omarchy (upstream): bindings, bar, look and feel
+	@macarchy parity
 
 keys:            ## print the keybinding cheat sheet
 	@omarchy-mac-keys-gen

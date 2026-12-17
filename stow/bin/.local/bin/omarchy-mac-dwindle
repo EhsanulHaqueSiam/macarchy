@@ -22,14 +22,24 @@
 # Disable by removing the last on-window-detected entry in ~/.aerospace.toml.
 export PATH="/opt/homebrew/bin:$PATH"
 
-# Fewer than three windows already looks like dwindle: one fills the screen,
-# two split it. Joining at two would nest the pair under the root and the
-# flatten normalization would just collapse it back to a stack.
-# Three aerospace calls in all (~10ms each): every one delays the re-nest.
-n=$(aerospace list-windows --workspace focused --count 2>/dev/null) || exit 0
-[ "${n:-0}" -lt 3 ] && exit 0
+# AeroSpace hands the callback the NEW window as AEROSPACE_WINDOW_ID. Use it,
+# not --focused: a popup or background window is often detected without taking
+# focus, and joining the focused window instead scrambles the layout.
+id=${AEROSPACE_WINDOW_ID:-$(aerospace list-windows --focused --format '%{window-id}' 2>/dev/null)}
+[ -n "$id" ] || exit 0
 
-case "$(aerospace list-windows --focused --format '%{window-layout}' 2>/dev/null)" in
-  h_tiles) aerospace join-with left 2>/dev/null ;;
-  v_tiles) aerospace join-with up   2>/dev/null ;;
+# One call for the whole picture (~10ms): every call delays the re-nest.
+all=$(aerospace list-windows --all --format '%{window-id} %{window-layout} %{workspace}' 2>/dev/null) || exit 0
+read -r _ layout ws <<<"$(awk -v id="$id" '$1 == id' <<<"$all")"
+
+# Fewer than three TILED windows already looks like dwindle: one fills the
+# screen, two split it. Joining at two would nest the pair under the root and
+# the flatten normalization would just collapse it back to a stack. Floating
+# windows (dialogs, popups) take no tile, so they do not count.
+n=$(awk -v ws="$ws" '$3 == ws && $2 != "floating"' <<<"$all" | wc -l)
+[ "$n" -lt 3 ] && exit 0
+
+case "$layout" in
+  h_tiles) aerospace join-with --window-id "$id" left 2>/dev/null ;;
+  v_tiles) aerospace join-with --window-id "$id" up   2>/dev/null ;;
 esac

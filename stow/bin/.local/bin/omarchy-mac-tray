@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Called by SketchyBar so the helper inherits SketchyBar's privacy grants.
+set -euo pipefail
+REPO="${MACARCHY_REPO:-$HOME/macarchy}"
+SOURCE="$REPO/src/omarchy-mac-tray.swift"
+BINARY="$HOME/.local/libexec/macarchy/NativeTray"
+
+if [ "${1:-}" = build ]; then
+  if [ ! -x "$BINARY" ] || [ "$SOURCE" -nt "$BINARY" ]; then
+    mkdir -p "$(dirname "$BINARY")"
+    /usr/bin/xcrun swiftc -parse-as-library -swift-version 6 -O "$SOURCE" -o "$BINARY.new"
+    mv -f "$BINARY.new" "$BINARY"
+  fi
+  exit 0
+fi
+
+if [ ! -x "$BINARY" ]; then
+  echo 'Native tray helper is missing. Run omarchy-mac-tray build.' >&2
+  exit 1
+fi
+if [ "$#" -eq 0 ]; then set -- sync; fi
+exec "$BINARY" "$@"

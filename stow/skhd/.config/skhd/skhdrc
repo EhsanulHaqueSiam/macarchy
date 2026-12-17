@@ -24,7 +24,7 @@ alt - c : /opt/homebrew/bin/skhd -k "cmd - c"  # Universal copy
 alt - v : /opt/homebrew/bin/skhd -k "cmd - v"  # Universal paste
 alt - x : /opt/homebrew/bin/skhd -k "cmd - x"  # Universal cut
 alt - a : /opt/homebrew/bin/skhd -k "cmd - a"  # Select all
-alt + ctrl - v : /usr/bin/open raycast://extensions/raycast/clipboard-history/clipboard-history  # Clipboard manager
+alt + ctrl - v : /usr/bin/open -g tinycast://command/clipboard-history  # Clipboard manager (Tinycast)
 
 # --- applications -------------------------------------------------------
 alt - return : ~/.local/bin/omarchy-mac-run  # Terminal
@@ -71,8 +71,8 @@ alt + shift - x : ~/.local/bin/omarchy-mac-webapp https://x.com/  # X
 alt + shift + cmd - x : ~/.local/bin/omarchy-mac-webapp https://x.com/compose/post  # X Post
 
 # --- menus --------------------------------------------------------------
-alt - space : /usr/bin/open -a Raycast  # Omarchy menu
-alt + cmd - space : /usr/bin/open raycast://extensions/raycast/raycast/search-applications  # Apps menu
+alt - space : /usr/bin/open -g tinycast://  # Omarchy menu (Tinycast launcher)
+alt + cmd - space : /usr/bin/open -g tinycast://  # Apps menu (Tinycast launcher)
 alt - escape : ~/.local/bin/omarchy-mac-menu  # System menu
 alt - k : ~/.local/bin/omarchy-mac-keys  # Keybindings
 alt + cmd - k : ~/.local/bin/omarchy-mac-run "tmux list-keys -N | less -R"  # Tmux keybindings
@@ -85,7 +85,9 @@ alt + ctrl - q : /usr/bin/open -a Calculator  # Calculator
 alt + ctrl - s : /usr/bin/open -a AirDrop  # Share (AirDrop)
 
 # --- panels -------------------------------------------------------------
-alt + ctrl - a : /usr/bin/open x-apple.systempreferences:com.apple.Sound-Settings.extension  # Audio
+# Omarchy's audio panel is a per-app mixer: Vorssaint's, opened from its menu bar
+# item (hidden behind the bar, so click it through System Events). Sound settings without it.
+alt + ctrl - a : /usr/bin/osascript -e 'tell application "System Events" to click menu bar item 1 of menu bar 2 of process "Vorssaint"' >/dev/null 2>&1 || /usr/bin/open x-apple.systempreferences:com.apple.Sound-Settings.extension  # Audio mixer
 alt + ctrl - b : /usr/bin/open x-apple.systempreferences:com.apple.BluetoothSettings  # Bluetooth
 alt + ctrl - w : /usr/bin/open x-apple.systempreferences:com.apple.Network-Settings.extension  # Network
 alt + ctrl - d : /usr/bin/open x-apple.systempreferences:com.apple.Displays-Settings.extension  # Display
@@ -137,6 +139,7 @@ alt + ctrl + cmd - w : ~/.local/bin/omarchy-mac-info weather  # Toggle weather
 
 # --- capture (F13 sits where PrintScreen does on a full-size Apple keyboard) --
 f13 : ~/.local/bin/omarchy-mac-screenshot  # Screenshot
+alt + ctrl + cmd - c : ~/.local/bin/omarchy-mac-screenshot  # Screenshot (keyboards without PrtSc)
 cmd - f13 : /usr/bin/open -a Screenshot  # Screenrecording
 alt - f13 : /usr/bin/open -a "Digital Color Meter"  # Color picker
 alt + ctrl - f13 : ~/.local/bin/omarchy-mac-ocr  # Extract text (OCR) from screenshot
@@ -146,7 +149,7 @@ shift - mute : /opt/homebrew/bin/SwitchAudioSource -n  # Switch audio output
 
 # --- macOS extras (no Omarchy equivalent) -------------------------------
 # The macOS menu bar is hidden for the bar, so this is how you reach an app's
-# File/Edit/View menus from the keyboard: Raycast searches every menu item of
+# File/Edit/View menus from the keyboard: omarchy-mac-menu-bar lists every menu of
 # the focused app. macOS's own Help-menu search (⌘⇧/) also still works.
 alt + cmd - m : ~/.local/bin/omarchy-mac-menu-bar  # App menu bar (File/Edit/View...)
 alt + ctrl - x : ~/.local/bin/omarchy-mac-mission-control  # Mission Control
@@ -170,3 +173,26 @@ alt + shift + cmd - 0x2C : /usr/bin/open x-apple.systempreferences:com.apple.Key
 # Comment both lines out to hand Cmd+Tab back to macOS.
 cmd - tab : /opt/homebrew/bin/aerospace focus --boundaries-action wrap-around-the-workspace dfs-next
 cmd + shift - tab : /opt/homebrew/bin/aerospace focus --boundaries-action wrap-around-the-workspace dfs-prev
+
+# --- focus above, except inside T3 Code -----------------------------------
+# Omarchy's SUPER+ALT+3/4 (group window 3/4), normally AeroSpace bindings. T3
+# Code's usage page switches month/quarter with ⌥⌘3/⌥⌘4, so there they pass through.
+alt + cmd - 3 [
+  "t3 code (nightly)" ~
+  "t3 code" ~
+  * : /opt/homebrew/bin/aerospace focus --dfs-index 2  # Switch to group window 3
+]
+alt + cmd - 4 [
+  "t3 code (nightly)" ~
+  "t3 code" ~
+  * : /opt/homebrew/bin/aerospace focus --dfs-index 3  # Switch to group window 4
+]
+
+# Omarchy's SUPER+UP, normally an AeroSpace binding. T3 Code's composer edits the
+# queued message with ⌥↑ (its default), so inside T3 the chord passes through and
+# focus-above is the mouse's job there; everywhere else it is AeroSpace's focus.
+alt - up [
+  "t3 code (nightly)" ~
+  "t3 code" ~
+  * : /opt/homebrew/bin/aerospace focus --boundaries-action wrap-around-the-workspace up  # Focus on above window
+]

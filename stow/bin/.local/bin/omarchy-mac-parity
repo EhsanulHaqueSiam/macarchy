@@ -1,0 +1,216 @@
+#!/usr/bin/python3
+"""omarchy-mac-parity [--omarchy DIR] [--json]: how close this Mac is to a stock Omarchy.
+
+Reads Omarchy's own defaults, from the current upstream on GitHub or from a
+local checkout (--omarchy /usr/share/omarchy on an Omarchy machine), and checks
+each against what this Mac really runs:
+
+  bindings  every default binding: same chord here, or a line in
+            omarchy-parity.tsv saying where it went and why
+  bar       every default bar widget: a SketchyBar item (or chord) that exists
+  feel      layout, gaps, borders, focus, key repeat and scrolling
+
+Exits 1 when anything is missing or a listed replacement no longer exists, so an
+Omarchy update that adds a binding fails here. Live behaviour is checked by
+`macarchy verify --windows`; this is the static half.
+"""
+import json, os, re, subprocess, sys
+from difflib import SequenceMatcher
+
+HOME = os.path.expanduser("~")
+REPO = os.environ.get("MACARCHY_REPO", os.path.join(HOME, "macarchy"))
+ENV = dict(os.environ, PATH=f"{HOME}/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:" + os.environ.get("PATH", ""))
+UPSTREAM = "https://github.com/omacom/omarchy.git"   # was basecamp/omarchy
+CACHE = os.path.join(HOME, ".cache", "macarchy", "omarchy")
+WORKS = {"same", "moved", "native", "adapted", "close"}   # counted as having it
+EXCLUDED = {"impossible", "na"}                          # out of the denominator
+
+def run(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, env=ENV).stdout
+
+# --- Omarchy's side -------------------------------------------------------
+def fetch_upstream():
+    """Omarchy's defaults as they are upstream right now: a shallow, sparse clone
+    (~1 MB, two folders) kept in CACHE and fast-forwarded on every run. Not the
+    raw-file or contents API: one is ~8 s per file from here, the other allows
+    60 requests an hour."""
+    if os.path.isdir(os.path.join(CACHE, ".git")):
+        subprocess.run(["git", "-C", CACHE, "pull", "-q", "--depth", "1"], env=ENV)   # offline: keep the last copy
+    else:
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", UPSTREAM, CACHE], check=True, env=ENV)
+        subprocess.run(["git", "-C", CACHE, "sparse-checkout", "set", "default/hypr", "config/omarchy"], check=True, env=ENV)
+    return CACHE
+
+def read_omarchy(root):
+    hypr = os.path.join(root, "default", "hypr")
+    files = sorted(os.path.join(hypr, "bindings", f) for f in os.listdir(os.path.join(hypr, "bindings")) if f.endswith(".lua"))
+    out = run("lua", os.path.join(REPO, "scripts", "omarchy-bindings.lua"), *files,
+              os.path.join(hypr, "looknfeel.lua"), os.path.join(hypr, "input.lua"))
+    binds, config = {}, {}
+    for line in out.splitlines():
+        kind, key, val = (line.split("\t") + ["", ""])[:3]
+        if kind == "bind":   # the same chord can be bound twice (ALT+TAB): keep both descriptions
+            binds[key] = f"{binds[key]} / {val}" if key in binds and val not in binds[key] else val
+        elif kind == "config":
+            config[key] = val
+    shell = json.load(open(os.path.join(root, "config", "omarchy", "shell.json")))
+    widgets = [w["id"] if isinstance(w, dict) else w
+               for section in shell.get("bar", {}).get("layout", {}).values() for w in section]
+    return binds, config, widgets
+
+def upstream_rev():
+    return run("git", "-C", CACHE, "log", "-1", "--format=%h %cs").strip() or "upstream"
+
+# --- chords: Omarchy SUPER=⌥ ALT=⌘ CTRL=⌃ SHIFT=⇧ (README "The key model") --
+MODS = {"SUPER": "alt", "ALT": "cmd", "CTRL": "ctrl", "SHIFT": "shift"}
+OKEY = {"RETURN": "return", "SPACE": "space", "TAB": "tab", "ESCAPE": "escape", "BACKSPACE": "backspace",
+        "DELETE": "delete", "Home": "home", "grave": "grave", "comma": "comma", "PERIOD": "period",
+        "SLASH": "slash", "semicolon": "semicolon", "PRINT": "f13",
+        "code:20": "minus", "code:21": "equal", "code:34": "lbracket", "code:35": "rbracket"}
+OKEY.update({f"code:{n}": str((n - 9) % 10) for n in range(10, 20)})   # code:10..19 = 1..9,0
+MKEY = {"enter": "return", "backtick": "grave", "esc": "escape", "0x2c": "slash", "0x2b": "comma",
+        "0x2f": "period", "0x32": "grave", "0x29": "semicolon", "0x1b": "minus", "0x18": "equal"}
+
+def omarchy_chord(chord):
+    parts = [p.strip() for p in chord.split("+")]
+    key = next((p for p in parts if p not in MODS), "")
+    return frozenset(MODS[p] for p in parts if p in MODS), OKEY.get(key, OKEY.get(key.upper(), key.lower()))
+
+def mac_chord(chord, tool="aerospace"):
+    if tool == "aerospace":
+        p = chord.split("-")
+        mods, key = [x for x in p if x in MODS.values()], "-".join(x for x in p if x not in MODS.values())
+    else:
+        m, _, key = chord.rpartition("-")
+        mods = [x.strip() for x in m.split("+") if x.strip()]
+    key = key.strip().lower()
+    return frozenset(mods), MKEY.get(key, key)
+
+# --- this Mac's side ------------------------------------------------------
+def mac_bindings():
+    rows = json.loads(run(os.path.join(HOME, ".local/bin/macarchy"), "bindings", "--json") or "[]")
+    return {mac_chord(r["chord"], r["tool"]): r for r in rows}
+
+def bar_items():
+    try: return set(json.loads(run("sketchybar", "--query", "bar"))["items"])
+    except (ValueError, KeyError): return set()
+
+def exceptions():
+    table = {}
+    for line in open(os.path.join(REPO, "omarchy-parity.tsv")):
+        if line.strip() and not line.startswith("#"):
+            kind, name, status, mac, note = (line.rstrip("\n").split("\t") + [""] * 5)[:5]
+            table[(kind, name)] = (status, mac, note)
+    return table
+
+def target_exists(mac, macs, items):
+    if not mac: return True
+    if mac.startswith("app:"): return os.path.isdir(f"/Applications/{mac[4:]}.app")
+    if mac.startswith("item:"): return all(i in items for i in mac[5:].split(","))
+    if mac.startswith("bin:"): return subprocess.run(["pgrep", "-xq", mac[4:]]).returncode == 0
+    return mac_chord(mac) in macs
+
+STOP = {"window", "windows", "to", "the", "a", "on", "of", "toggle", "in", "for", "with", "and"}
+
+def same_job(omarchy_desc, mac_desc):
+    """Heuristic: do two binding descriptions name the same job? Catches Omarchy
+    moving a chord to a new job upstream (the Mac then still does the old one)."""
+    a, b = (re.sub(r"[^a-z0-9 ]", " ", d.lower()) for d in (omarchy_desc, mac_desc))
+    return SequenceMatcher(None, a, b).ratio() >= 0.6 or bool((set(a.split()) & set(b.split())) - STOP)
+
+def check(kind, name, desc, macs, items, table):
+    """One Omarchy binding or widget -> (status, what macarchy has, note)."""
+    listed = table.get((kind, name))
+    if kind == "bind" and omarchy_chord(name) in macs:
+        r = macs[omarchy_chord(name)]
+        have = f"{r['chord']}  ({r['desc'] or r['action']})"
+        if listed: return listed[0], have, listed[2]
+        if not same_job(desc, r["desc"] or r["action"]):
+            return "conflict", have, "same chord, different job: Omarchy moved it, or it is listed wrongly"
+        return "same", have, ""
+    if (kind, name) not in table:
+        return "missing", "", "no Mac chord and no omarchy-parity.tsv entry"
+    status, mac, note = table[(kind, name)]
+    if status == "moved" and not target_exists(mac, macs, items):
+        return "broken", mac, f"listed replacement does not exist. {note}".strip()
+    return status, mac, note
+
+# --- look and feel: Omarchy's values against the Mac's ----------------------
+def feel(cfg):
+    toml = open(os.path.join(HOME, ".aerospace.toml")).read()
+    def gap(name):
+        m = re.search(rf"^{re.escape(name)}\s*=\s*(.+)$", toml, re.M)
+        return int(re.findall(r"\d+", m.group(1))[-1]) if m else None   # last number = external displays
+    def default(key):
+        try: return int(run("defaults", "read", "-g", key).strip())
+        except ValueError: return None
+    bar = json.loads(run("sketchybar", "--query", "bar") or "{}").get("height", 0)
+    bordersrc = open(os.path.join(HOME, ".config/borders/bordersrc")).read()
+    width = float((re.search(r"width=([\d.]+)", bordersrc) or [None, "0"])[1])
+    autoraise = open(os.path.join(HOME, ".config/AutoRaise/config")).read()
+    focus_only = "delay=0" in autoraise and "focusDelay=1" in autoraise
+    key_rate, key_delay = default("KeyRepeat"), default("InitialKeyRepeat")   # macOS units of 15 ms
+    natural = default("com.apple.swipescrolldirection")
+    near = lambda a, b: a is not None and abs(a - b) <= 0.2 * b
+    o = lambda k, d=None: cfg.get(k, d)
+    gi, go = int(o("general.gaps_in", 0)), int(o("general.gaps_out", 0))
+    inner = (gap("inner.horizontal"), gap("inner.vertical"))
+    outer = (gap("outer.left"), gap("outer.right"), gap("outer.bottom"))
+    rows = [
+        ("general.layout", o("general.layout"), "omarchy-mac-dwindle" in toml and "same", "dwindle via omarchy-mac-dwindle", ""),
+        ("general.gaps_in", gi, inner == (2 * gi, 2 * gi) and "same", f"inner {inner[0]}", "AeroSpace counts the whole gap between windows: 2 x gaps_in"),
+        ("general.gaps_out", go, outer == (go,) * 3 and gap("outer.top") == go + bar and "same",
+         f"outer {outer[0]}, top {gap('outer.top')} (= bar {bar} + {go})", ""),
+        ("general.border_size", o("general.border_size"), width == float(o("general.border_size", 0)) and "same" or "adapted",
+         f"JankyBorders {width:g}", "wider, so it shows around macOS's rounded, shadowed windows"),
+        ("decoration.rounding", o("decoration.rounding"), "impossible", "rounded", "macOS windows are always rounded; the border follows them"),
+        ("decoration.shadow.enabled", o("decoration.shadow.enabled"), "impossible", "macOS shadows", "macOS draws every window's shadow"),
+        ("decoration.blur.enabled", o("decoration.blur.enabled"), "same", "no blur", ""),
+        ("animations.enabled", o("animations.enabled"), "impossible", "instant", "AeroSpace has no animations, so switching is instant"),
+        ("input.follow_mouse", o("input.follow_mouse"), focus_only and "same", "AutoRaise, focus without raise", ""),
+        ("input.repeat_rate", o("input.repeat_rate"), key_rate and near(1000 / (key_rate * 15), float(o("input.repeat_rate", 0))) and "close",
+         f"{1000 / (key_rate * 15):.0f}/s" if key_rate else "unset", "macOS's nearest repeat step"),
+        ("input.repeat_delay", o("input.repeat_delay"), key_delay and near(key_delay * 15, float(o("input.repeat_delay", 0))) and "close",
+         f"{key_delay * 15} ms" if key_delay else "unset", "macOS's nearest delay step"),
+        ("input.touchpad.natural_scroll", o("input.touchpad.natural_scroll"),
+         str(bool(natural)).lower() == o("input.touchpad.natural_scroll") and "same", f"natural scrolling {'on' if natural else 'off'}", ""),
+    ]
+    return [(k, str(v), status or "different", mac, note) for k, v, status, mac, note in rows]
+
+# --- report -----------------------------------------------------------------
+def main():
+    args = sys.argv[1:]
+    root = args[args.index("--omarchy") + 1] if "--omarchy" in args else None
+    binds, cfg, widgets = read_omarchy(root or fetch_upstream())
+    macs, items, table = mac_bindings(), bar_items(), exceptions()
+    sections = {
+        "bindings": [(c, d, *check("bind", c, d, macs, items, table)) for c, d in binds.items()],
+        "bar": [(w, "", *check("widget", w, "", macs, items, table)) for w in widgets],
+        "feel": [(k, v, s, m, n) for k, v, s, m, n in feel(cfg)],
+    }
+    stale = [n for (k, n) in table if (k == "bind" and n not in binds) or (k == "widget" and n not in widgets)]
+
+    def score(rows):
+        counted = [r for r in rows if r[2] not in EXCLUDED]
+        return sum(r[2] in WORKS for r in counted), len(counted)
+    if "--json" in args:
+        print(json.dumps({"source": root or upstream_rev(), "stale": stale,
+                          "sections": {s: [dict(zip(("omarchy", "detail", "status", "mac", "note"), r)) for r in rows]
+                                       for s, rows in sections.items()}}, indent=1))
+    else:
+        for name, rows in sections.items():
+            have, total = score(rows)
+            print(f"{name}: {have}/{total} ({100 * have // max(total, 1)}%)  "
+                  + "  ".join(f"{s} {sum(r[2] == s for r in rows)}" for s in
+                              ("same", "moved", "native", "adapted", "close", "impossible", "na", "skip", "different", "conflict", "missing", "broken")
+                              if any(r[2] == s for r in rows)))
+            for r in rows:
+                if r[2] not in ("same",):
+                    print(f"  {r[2]:10} {r[0]:30} {r[1][:30]:30} {r[3] or '-':30} {r[4]}")
+        have = sum(score(rows)[0] for rows in sections.values()); total = sum(score(rows)[1] for rows in sections.values())
+        print(f"\nOVERALL {have}/{total} ({100 * have // max(total, 1)}%) of what applies to a Mac, against {root or 'Omarchy ' + upstream_rev()}")
+        if stale: print("stale omarchy-parity.tsv lines (Omarchy no longer has them): " + ", ".join(stale))
+    bad = any(r[2] in ("missing", "broken", "conflict") for rows in sections.values() for r in rows)
+    sys.exit(1 if bad else 0)
+
+main()

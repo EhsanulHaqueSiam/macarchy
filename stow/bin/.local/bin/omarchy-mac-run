@@ -1,25 +1,20 @@
 #!/bin/bash
-# omarchy-mac-run [command...]: a new Ghostty window, running the command if given
-# (Omarchy's terminal and TUI launcher). ⌥Return, Tmux, Omawrite and ⌥K all go here.
+# omarchy-mac-run [command...]: a new Rex window, running the command if given
+# (Omarchy's terminal and TUI launcher). ⌥Return, Tmux, Omawrite, ⌥K and the
+# bar's update click all go here.
 #
-# Every window opens in the ONE running Ghostty through its AppleScript API.
-# `open -na` started a whole new Ghostty per window: slower, and each instance
-# lingered after its window closed and grabbed ⌥S for its own quick terminal.
-# The first use from skhd asks once to let skhd control Ghostty.
-# `tell` launches Ghostty when it is not running; initial-window = false keeps that
-# launch from opening a second window.
-exec osascript - "$*" <<'AS'
-on run argv
-  set cmd to item 1 of argv
-  tell application "Ghostty"
-    if cmd is "" then
-      new window
-    else
-      set cfg to new surface configuration
-      set command of cfg to "/bin/zsh -lic " & quoted form of cmd
-      new window with configuration cfg
-    end if
-    activate
-  end tell
-end run
-AS
+# Uses Rex's CLI, which talks to the Rex server over its socket. Not AppleScript:
+# that needs a one-time Automation grant per calling app (skhd, sketchybar), and
+# an unanswered grant prompt hangs the call silently.
+# The command runs under `zsh -lic`, so ~/.zshrc aliases, functions and PATH apply;
+# the window closes when it exits.
+rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+if [ $# -eq 0 ]; then cmd=(/bin/zsh -l); else cmd=(/bin/zsh -lic "$*"); fi
+# Every window goes in one "omarchy" session. A bare `rex run` only works when
+# exactly one session exists ("no sessions" with zero, "ambiguous" with more), and
+# a fresh `rex new` each time leaves an empty session behind per window.
+# The session outlives its last window, so `rex new` runs only the first time.
+"$rex" run -s omarchy --shell=none -- "${cmd[@]}" 2>/dev/null ||
+  "$rex" new omarchy --shell=none -- "${cmd[@]}"
+# The app draws the server's windows; this launches it if needed and brings it forward.
+open -a Rex

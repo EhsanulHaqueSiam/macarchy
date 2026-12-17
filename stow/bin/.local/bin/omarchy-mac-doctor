@@ -23,7 +23,32 @@ else
 fi
 
 pgrep -x borders >/dev/null && ok "borders running" || bad "borders (grant Accessibility, then: brew services restart borders)"
-pgrep -x AutoRaise >/dev/null && ok "autoraise running" || bad "autoraise (grant Accessibility, then: brew services restart autoraise)"
+# AutoRaise without Accessibility keeps running and does nothing, so pgrep alone
+# looks healthy; it logs the failure under its pid at start. It must be the
+# signed copy omarchy-mac-autoraise runs: brew's own binary loses the grant on
+# every upgrade. A build without focus-first reads delay=0 as "do nothing".
+ar=$(pgrep -x AutoRaise)
+if ! /usr/bin/grep -q -- --with-dexperimental_focus_first /opt/homebrew/opt/autoraise/INSTALL_RECEIPT.json 2>/dev/null; then
+  bad "autoraise built without focus-first, so focus follows mouse is off (./install.sh rebuilds it)"
+elif [ -z "$ar" ]; then bad "autoraise not running (omarchy-mac-autoraise restart)"
+elif [ "$(ps -o comm= -p "$ar")" != "$HOME/.local/libexec/macarchy/AutoRaise" ]; then
+  bad "autoraise runs brew's binary, which loses Accessibility on every upgrade (omarchy-mac-autoraise)"
+elif /usr/bin/grep -q "AutoRaise\[$ar:.*permission is not working" "$HOME/Library/Logs/AutoRaise.log" 2>/dev/null; then
+  bad "autoraise has no Accessibility: switch AutoRaise on in Privacy & Security > Accessibility (remove any stale AutoRaise row with - first), then omarchy-mac-autoraise restart"
+else ok "autoraise running (signed copy, survives brew upgrades)"; fi
+if [ ! -x "$HOME/.local/bin/omarchy-mac-mouse" ]; then bad "mouse helper not built (make mouse)"
+elif ! pgrep -xq omarchy-mac-mouse; then bad "mouse helper not running (AeroSpace starts it: restart AeroSpace)"
+else ok "mouse helper running (⌥-drag lifts and drops tiles, ⌥-right-drag resizes)"; fi
+# It swallows the same ⌥-drags and AeroSpace then snaps tiles back mid-drag.
+pgrep -fq 'Easy Move\+Resize.app' && bad "easy move+resize running: it fights omarchy-mac-mouse (pkill -f 'Easy Move+Resize.app')"
+# Vorssaint updates can turn features back on; its window ones fight AeroSpace.
+if [ -d /Applications/Vorssaint.app ]; then
+  on=$(for f in switcher windowLayout windowMaximizer focusFollowsMouse superKey notch dockClick dockPreview autoQuit spacesOrder; do
+         [ "$(defaults read com.vorssaint.utils "featureAvailable.$f" 2>/dev/null)" = 0 ] || printf '%s ' "$f"; done)
+  [ -z "$on" ] && ok "vorssaint: window features off (mixer only)" \
+    || bad "vorssaint features that fight AeroSpace are on: ${on% } (switch them off in its Features hub)"
+fi
+[ -x "$HOME/.local/bin/omarchy-mac-float" ] && ok "float helper built (⌥-/⌥= on floating windows)" || bad "float helper (make float)"
 
 # JankyBorders execs bordersrc when started with no arguments, so a bordersrc
 # that never calls `borders` leaves it silently running on stock defaults -
@@ -89,7 +114,6 @@ PY
 [ -z "$clash" ] && ok "aerospace/skhd bindings disjoint" || bad "chords bound in BOTH (they will double-fire): $(echo "$clash" | tr '\n' ' ')"
 
 [ "$(defaults read NSGlobalDomain _HIHideMenuBar 2>/dev/null)" = "1" ] && ok "menu bar auto-hide set" || bad "menu bar (Control Center > hide menu bar > Always)"
-[ "$(defaults read com.apple.universalaccess reduceMotion 2>/dev/null)" = "1" ] && ok "reduce motion (snappy workspace switching)" || bad "reduce motion (Settings > Accessibility > Display > Reduce motion)"
 [ "$(defaults read com.apple.spaces spans-displays 2>/dev/null)" = "1" ] && ok "displays share spaces (AeroSpace recommends)" || bad "spans-displays (defaults write com.apple.spaces spans-displays -bool true; killall SystemUIServer)"
 
 nc -z 127.0.0.1 5900 >/dev/null 2>&1 && ok "screen sharing (5900)" || bad "screen sharing (sudo launchctl kickstart -k system/com.apple.screensharing)"

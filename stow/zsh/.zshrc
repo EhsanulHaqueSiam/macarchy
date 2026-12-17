@@ -21,3 +21,17 @@ export PATH="$HOME/.orbstack/bin:$PATH"
 
 autoload -Uz compinit && compinit   # daytona completion calls compdef
 [[ -f "$HOME/.daytona.completion_script.zsh" ]] && source "$HOME/.daytona.completion_script.zsh"
+
+# claude: personal by default; office via CLAUDE_CONFIG_DIR=~/.claude-office. See ~/.local/bin/claude-account.
+alias claude=claude-account
+
+# Vite+ bin (https://viteplus.dev)
+[[ -f "$HOME/.config/vite-plus/env" ]] && . "$HOME/.config/vite-plus/env"
+
+# >>> boxd completions >>>
+# Managed by `boxd completions --install`; do not edit between markers.
+if [ -n "${ZSH_VERSION:-}" ]; then
+  whence compdef >/dev/null || { autoload -Uz compinit && compinit; }
+  command -v boxd >/dev/null && source <(boxd completions zsh)
+fi
+# <<< boxd completions <<<
