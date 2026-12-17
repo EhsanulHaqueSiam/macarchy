@@ -27,7 +27,7 @@ retile:          ## build omarchy-mac-retile (tiles main windows AeroSpace takes
 	@swiftc -O src/omarchy-mac-retile.swift -o $(HOME)/.local/bin/omarchy-mac-retile && echo "built omarchy-mac-retile"
 
 mouse:           ## build omarchy-mac-mouse (⌥-drag / ⌥-right-drag, tiles included) into ~/.local/bin
-	@swiftc -O src/omarchy-mac-mouse.swift -o $(HOME)/.local/bin/omarchy-mac-mouse && echo "built omarchy-mac-mouse"
+	@swiftc -O -F /System/Library/PrivateFrameworks -framework SkyLight src/omarchy-mac-mouse.swift -o $(HOME)/.local/bin/omarchy-mac-mouse && echo "built omarchy-mac-mouse"
 
 brew:            ## install the Brewfile
 	@brew bundle --file=Brewfile

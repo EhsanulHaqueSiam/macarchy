@@ -116,6 +116,12 @@ PY
 
 [ "$(defaults read NSGlobalDomain _HIHideMenuBar 2>/dev/null)" = "1" ] && ok "menu bar auto-hide set" || bad "menu bar (Control Center > hide menu bar > Always)"
 [ "$(defaults read com.apple.spaces spans-displays 2>/dev/null)" = "1" ] && ok "displays share spaces (AeroSpace recommends)" || bad "spans-displays (defaults write com.apple.spaces spans-displays -bool true; killall SystemUIServer)"
+# One macOS desktop per display: AeroSpace sees only the current one, and macOS
+# slides left/right whenever an app on another desktop activates.
+spaces=$(defaults export com.apple.spaces - 2>/dev/null | plutil -convert json -o - - 2>/dev/null |
+  /usr/bin/python3 -c 'import json,sys; print(max(len(m.get("Spaces",[])) for m in json.load(sys.stdin)["SpacesDisplayConfiguration"]["Management Data"]["Monitors"]))' 2>/dev/null)
+[ "${spaces:-1}" -le 1 ] && ok "one macOS desktop (no Spaces slide, AeroSpace sees every window)" \
+  || bad "$spaces macOS desktops: remove the extras in Mission Control (⌃↑, hover a desktop, ×)"
 
 nc -z 127.0.0.1 5900 >/dev/null 2>&1 && ok "screen sharing (5900)" || bad "screen sharing (sudo launchctl kickstart -k system/com.apple.screensharing)"
 [ -x "$HOME/.local/bin/omarchy-mac-switch-user" ] && ok "switch-user (bar > power menu)" || bad "switch-user helper missing"

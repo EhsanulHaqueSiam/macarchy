@@ -81,10 +81,21 @@ tool must swallow the click, so with Easy Move+Resize every tile snapped straigh
 back mid-drag. The helper drives AeroSpace instead: lift = `layout floating`, drop
 = focus the tile under the pointer, `layout tiling` (lands after the focused tile),
 `join-with` and `swap` toward the pointer's side. It runs as AeroSpace's child to
-use its Accessibility grant: after `make mouse`, `pkill -x omarchy-mac-mouse` and
+use its Accessibility grant. While a tile is dragged the real window is parked
+off-screen and a Core Animation ghost (`Ghost`, an accessory-app window AeroSpace
+ignores) stands in; `dropSlot` must keep the same rule as `finish()` or the
+preview lies about where the tile lands. After `make mouse`, `pkill -x omarchy-mac-mouse` and
 switch workspace, and `exec-on-workspace-change` starts the new build. Started from
 a shell it exits with "no Accessibility grant". Keep Easy Move+Resize off; doctor
 flags it.
+
+**Floats over tiles is the helper's job, and macOS 27 makes it fiddly.** AXRaise
+on a background app's window returns success and moves nothing; the SkyLight
+`_SLPSSetFrontProcessWithOptions(kCPSUserGenerated)` activates the app but no
+longer raises the window. What works: activate the float's app, then AXRaise
+it, then focus the tile without raising (kCPSNoWindows + yabai's make-key
+records). The click's own raise lands up to ~300 ms after the activation and the
+mouse-up can raise again, so `raiseFloats` polls for it and re-checks twice.
 
 **A helper started from an AeroSpace callback inherits `AEROSPACE_WINDOW_ID`**
 (and `AEROSPACE_FOCUSED_WORKSPACE`, ...), and the `aerospace` CLI takes it as the

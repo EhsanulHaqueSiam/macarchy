@@ -110,7 +110,7 @@ back the symlinks out without losing anything.
 | **SketchyBar** | the top bar |
 | **JankyBorders** | the active-window border |
 | **AutoRaise** | focus follows mouse without raising, so floating windows stay on top as on Hyprland. Runs as a signed copy (`omarchy-mac-autoraise`) |
-| **omarchy-mac-mouse** | Hyprland's SUPER+mouse. `⌥`-drag lifts a tile out of the layout and drops it into the tile under the pointer, on the pointer's side; `⌥`-right-drag moves the split edge nearest the grab. Floating windows move and resize. `⌥`-scroll switches workspace, `⌥⌘`-scroll cycles the group. Built from `src/`, started by AeroSpace on its Accessibility grant |
+| **omarchy-mac-mouse** | Hyprland's SUPER+mouse. `⌥`-drag lifts a tile out of the layout; a GPU-drawn ghost in the border colour follows the pointer and fills the half the tile will take, and the window moves once, on drop; `⌥`-right-drag moves the split edge nearest the grab. Floating windows move and resize. `⌥`-scroll switches workspace, `⌥⌘`-scroll cycles the group. Floating windows stay above tiles: when a tile is clicked over them they come straight back on top while the tile keeps the keyboard. Built from `src/`, started by AeroSpace on its Accessibility grant |
 | **omarchy-mac-retile** | AeroSpace floats any window without a fullscreen button, so on macOS 27 Notes, Maps, Music and TV opened as small floats. It tiles a float that is really a main window (standard, minimizable, zoomable, resizable) and leaves dialogs, Settings and fixed-size windows floating |
 | **Vorssaint** | per-app volume mixer only (`⌥⌃A`, Omarchy's audio panel); `macos-defaults.sh` switches its other features off before first launch |
 

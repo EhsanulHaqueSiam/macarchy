@@ -20,7 +20,7 @@
 
 bind	CTRL + ALT + DELETE	moved	ctrl-cmd-backspace	the Mac "delete" key is backspace; on a PC keyboard press Backspace
 bind	SUPER + S	moved	alt-backtick	⌥S is the Ghostty quick terminal; the scratchpad keeps ⌥`
-bind	SUPER + mouse:272	moved	bin:omarchy-mac-mouse	⌥-drag moves a float, or lifts a tile and drops it into the tile under the pointer
+bind	SUPER + mouse:272	moved	bin:omarchy-mac-mouse	⌥-drag moves a float, or lifts a tile (ghost + drop preview) into the tile under the pointer
 bind	SUPER + mouse:273	moved	bin:omarchy-mac-mouse	⌥-right-drag resizes a float, or moves a tile's split edge
 bind	SUPER + ALT + UP	adapted		Omarchy groups are AeroSpace containers: join-with stacks the pair
 bind	SUPER + ALT + DOWN	adapted		Omarchy groups are AeroSpace containers: join-with stacks the pair

@@ -2,13 +2,15 @@
 //
 //   ⌥-drag        floating: moves it.
 //                 tiled:    lifts it out of the layout (the other tiles close
-//                           the gap), and on release drops it into the tile
-//                           under the pointer, on the side the pointer is on.
+//                           the gap). A ghost frame follows the pointer and the
+//                           half it will take is filled; on release it drops
+//                           there. The app redraws once, on drop.
 //   ⌥-right-drag  floating: resizes it from the corner nearest the grab.
 //                 tiled:    the split edge nearest the grab follows the pointer
 //                           (through `aerospace resize`).
 //   ⌥-scroll      next / previous workspace (Omarchy's SUPER + wheel).
 //   ⌥⌘-scroll     next / previous window in the group (SUPER + ALT + wheel).
+//   Floating windows stay above tiles, as on Hyprland (see raiseFloats).
 //
 // Why not Easy Move+Resize: AeroSpace follows a mouse move or resize of a tiled
 // window only while NSEvent.pressedMouseButtons == 1 (mouse.swift upstream).
@@ -53,13 +55,13 @@ func aerospace(_ args: String...) -> String {
 }
 
 /// AeroSpace's view of one window.
-struct Managed { let layout: String; let workspace: String }
+struct Managed { let layout: String; let workspace: String; let pid: pid_t }
 
 func managedWindows() -> [CGWindowID: Managed] {
     var map: [CGWindowID: Managed] = [:]
-    for line in aerospace("list-windows", "--all", "--format", "%{window-id} %{window-layout} %{workspace}").split(separator: "\n") {
-        let f = line.split(separator: " ", maxSplits: 2).map(String.init)
-        if f.count == 3, let id = CGWindowID(f[0]) { map[id] = Managed(layout: f[1], workspace: f[2]) }
+    for line in aerospace("list-windows", "--all", "--format", "%{window-id} %{window-layout} %{app-pid} %{workspace}").split(separator: "\n") {
+        let f = line.split(separator: " ", maxSplits: 3).map(String.init)
+        if f.count == 4, let id = CGWindowID(f[0]), let pid = pid_t(f[2]) { map[id] = Managed(layout: f[1], workspace: f[3], pid: pid) }
     }
     return map
 }
@@ -97,6 +99,209 @@ func setOrigin(_ w: AXUIElement, _ p: CGPoint) {
 func setSize(_ w: AXUIElement, _ s: CGSize) {
     var s = s
     AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &s)!)
+}
+
+// --- floats stay on top --------------------------------------------------------
+
+// SkyLight calls AutoRaise and yabai use for focus without raise; no SIP needed.
+@_silgen_name("GetProcessForPID")
+func GetProcessForPID(_ pid: pid_t, _ psn: UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+@_silgen_name("_SLPSSetFrontProcessWithOptions")
+func _SLPSSetFrontProcessWithOptions(_ psn: UnsafePointer<ProcessSerialNumber>, _ wid: UInt32, _ mode: UInt32) -> CGError
+@_silgen_name("SLPSPostEventRecordTo")
+func SLPSPostEventRecordTo(_ psn: UnsafePointer<ProcessSerialNumber>, _ bytes: UnsafePointer<UInt8>) -> CGError
+
+let kCPSUserGenerated: UInt32 = 0x200 // front, window raised
+let kCPSNoWindows: UInt32 = 0x400     // front, windows left where they are
+
+func psn(_ pid: pid_t) -> ProcessSerialNumber {
+    var p = ProcessSerialNumber(); _ = GetProcessForPID(pid, &p); return p
+}
+
+/// Makes a window's app the active one. On macOS 27 this alone no longer
+/// reorders the window; AXRaise does once its app is active.
+func bringToFront(pid: pid_t, window: CGWindowID) {
+    var p = psn(pid); _ = _SLPSSetFrontProcessWithOptions(&p, window, kCPSUserGenerated)
+}
+
+/// Gives a window the keyboard without raising it (yabai's make-key-window records).
+func focusWithoutRaise(pid: pid_t, window: CGWindowID) {
+    var p = psn(pid)
+    _ = _SLPSSetFrontProcessWithOptions(&p, window, kCPSNoWindows)
+    for kind: UInt8 in [0x01, 0x02] {
+        var bytes = [UInt8](repeating: 0, count: 0xf8)
+        bytes[0x04] = 0xf8; bytes[0x08] = kind; bytes[0x3a] = 0x10
+        withUnsafeBytes(of: window.littleEndian) { for (i, b) in $0.enumerated() { bytes[0x3c + i] = b } }
+        for i in 0x20..<0x30 { bytes[i] = 0xff }
+        _ = SLPSPostEventRecordTo(&p, bytes)
+    }
+}
+
+/// App switches this helper causes itself; the observer ignores them.
+var ownSwitchUntil = Date.distantPast
+let ownSwitchLock = NSLock()
+
+/// Hyprland keeps floating windows above tiles; macOS raises whatever you focus,
+/// so a dialog or Calculator sinks behind the tile you click. When a tiled
+/// window comes forward, the floats on the visible workspaces are brought back
+/// on top and the keyboard is handed back to that tile without raising it.
+/// Runs on `queue`.
+func raiseFloats() {
+    guard drag == nil else { return }
+    let visible = Set(aerospace("list-workspaces", "--monitor", "all", "--visible").split(separator: "\n").map(String.init))
+    let managed = managedWindows()
+    guard let focused = CGWindowID(aerospace("list-windows", "--focused", "--format", "%{window-id}")),
+          let tile = managed[focused], tile.layout != "floating" else { return } // a float came forward itself
+    let floats = managed.filter { $0.value.layout == "floating" && visible.contains($0.value.workspace) }
+    guard !floats.isEmpty else { return }
+    // Is a float below the tile in the stacking order?
+    let buried = { () -> Bool in
+        let order = onScreenWindows().map(\.id)
+        guard let t = order.firstIndex(of: focused) else { return false }
+        return floats.keys.contains { (order.firstIndex(of: $0) ?? -1) > t }
+    }
+    let lift = {
+        ownSwitchLock.lock(); ownSwitchUntil = Date().addingTimeInterval(0.5); ownSwitchLock.unlock()
+        for (id, m) in floats {
+            bringToFront(pid: m.pid, window: id) // makes its app active, which AXRaise needs to reorder
+            if let w = axWindow(pid: m.pid, id: id) { AXUIElementPerformAction(w, kAXRaiseAction as CFString) }
+        }
+        focusWithoutRaise(pid: tile.pid, window: focused)
+        log("raiseFloats: \(floats.count) float(s) over \(focused)")
+    }
+    // The click's own raise trails the activation by up to a few hundred ms, and
+    // the mouse-up can raise the tile once more, so: wait for the first raise,
+    // lift the floats, then check twice more and lift again if they sank.
+    var polls = 0
+    while !buried() { polls += 1; if polls > 16 { return }; usleep(25_000) }
+    lift()
+    for _ in 0..<2 { usleep(150_000); if buried() { lift() } }
+}
+
+// --- drag ghost ---------------------------------------------------------------
+
+/// A tile as the ghost sees it: where it is and its parent container's layout.
+struct Tile { let frame: CGRect; let parent: String }
+
+/// Where a drop at `p` lands, by the same rule finish() applies: the tile under
+/// the pointer is split along its long side when it is the only tile, else
+/// across its parent's axis (AeroSpace nests the opposite orientation), and the
+/// pointer's half is taken.
+func dropSlot(_ p: CGPoint, in tiles: [Tile]) -> CGRect? {
+    guard let t = tiles.first(where: { $0.frame.contains(p) }), t.parent.hasSuffix("tiles") else { return nil }
+    let sideBySide = tiles.count == 1 ? t.frame.width >= t.frame.height : t.parent == "v_tiles"
+    let f = t.frame, gap: CGFloat = 5
+    if sideBySide {
+        let w = f.width / 2 - gap
+        return CGRect(x: p.x < f.midX ? f.minX : f.midX + gap, y: f.minY, width: w, height: f.height)
+    }
+    let h = f.height / 2 - gap
+    return CGRect(x: f.minX, y: p.y < f.midY ? f.minY : f.midY + gap, width: f.width, height: h)
+}
+
+/// JankyBorders' active colour (0xAARRGGBB in bordersrc), so the ghost matches the theme.
+func borderColor() -> CGColor {
+    let rc = (try? String(contentsOfFile: NSHomeDirectory() + "/.config/borders/bordersrc", encoding: .utf8)) ?? ""
+    if let r = rc.range(of: #"active_color=0x([0-9a-fA-F]{8})"#, options: .regularExpression),
+       let v = UInt32(rc[r].suffix(8), radix: 16) {
+        let c = { (s: UInt32) in CGFloat((v >> s) & 0xff) / 255 }
+        return CGColor(srgbRed: c(16), green: c(8), blue: c(0), alpha: 1)
+    }
+    return CGColor(srgbRed: 0.886, green: 0.867, blue: 0.863, alpha: 1)
+}
+
+/// The ⌥-drag ghost: two Core Animation layers (composited on the GPU through
+/// Metal) in one transparent, click-through window over every screen. Drawn
+/// only while a tile is dragged; nothing repaints at rest. Main thread only.
+final class Ghost {
+    private let window: NSWindow
+    private let outline = CALayer(), slot = CALayer()
+    private var size = CGSize.zero, grab = CGPoint.zero
+    private var last = CGPoint.zero
+    private(set) var visible = false
+    /// The tiles left after the lift, posted by the queue once AeroSpace reflows.
+    var tiles: [Tile] = [] { didSet { if visible { place(last) } } }
+
+    init() {
+        let area = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
+        window = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = .statusBar
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        window.isReleasedWhenClosed = false
+        let view = NSView(frame: CGRect(origin: .zero, size: area.size))
+        view.wantsLayer = true
+        window.contentView = view
+        let color = borderColor()
+        for (layer, fill) in [(slot, 0.14), (outline, 0.06)] {
+            layer.borderColor = color
+            layer.borderWidth = 2
+            layer.cornerRadius = 10
+            layer.backgroundColor = color.copy(alpha: fill)
+            layer.isHidden = true
+            view.layer!.addSublayer(layer)
+        }
+    }
+
+    /// CG global (top-left origin) -> this window's layer space (bottom-left).
+    private func local(_ r: CGRect) -> CGRect {
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        let area = window.frame
+        return CGRect(x: r.minX - area.minX, y: mainHeight - r.maxY - area.minY, width: r.width, height: r.height)
+    }
+
+    func show(window frame: CGRect, grabbedAt p: CGPoint) {
+        size = frame.size
+        grab = CGPoint(x: p.x - frame.minX, y: p.y - frame.minY)
+        tiles = []
+        visible = true
+        window.orderFrontRegardless()
+        place(p)
+    }
+
+    func move(_ p: CGPoint) { if visible { place(p) } }
+
+    private func place(_ p: CGPoint) {
+        last = p
+        CATransaction.begin()
+        CATransaction.setDisableActions(true) // follow the pointer exactly, no easing
+        outline.frame = local(CGRect(origin: CGPoint(x: p.x - grab.x, y: p.y - grab.y), size: size))
+        outline.isHidden = false
+        if let s = dropSlot(p, in: tiles) { slot.frame = local(s); slot.isHidden = false } else { slot.isHidden = true }
+        CATransaction.commit()
+    }
+
+    func hide() {
+        guard visible else { return }
+        visible = false
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        outline.isHidden = true; slot.isHidden = true
+        CATransaction.commit()
+        window.orderOut(nil)
+    }
+}
+
+/// Created once the app exists, just before the run loop starts (see the end).
+var ghost: Ghost!
+
+/// The tiles on the workspace under the pointer, minus the dragged window.
+func tilesNow(excluding id: CGWindowID) -> [Tile] {
+    let ws = aerospace("list-workspaces", "--monitor", "mouse", "--visible")
+    let managed = managedWindows()
+    return onScreenWindows().compactMap { w in
+        guard w.id != id, let m = managed[w.id], m.workspace == ws, m.layout.hasSuffix("tiles") else { return nil }
+        return Tile(frame: w.frame, parent: m.layout)
+    }
+}
+
+/// Off every screen but one point, where AeroSpace itself parks hidden windows.
+func parkedOrigin() -> CGPoint {
+    let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+    let area = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
+    return CGPoint(x: area.maxX - 1, y: mainHeight - area.minY - 1)
 }
 
 enum Mode { case move, resize }
@@ -145,12 +350,24 @@ func update(_ p: CGPoint) {
     case (.move, true) where !d.lifted:
         guard hypot(dx, dy) >= liftThreshold else { return }
         log("lift \(d.win.id)")
+        // Out of the layout (the others close the gap) and out of sight: the
+        // ghost stands in for it until the drop, so the app never redraws mid-drag.
         aerospace("layout", "--window-id", "\(d.win.id)", "floating")
-        setSize(d.ax, d.win.frame.size) // floating restores an older size; keep the tile's
-        AXUIElementPerformAction(d.ax, kAXRaiseAction as CFString)
+        setOrigin(d.ax, parkedOrigin())
         d.lifted = true
-        fallthrough
-    case (.move, _):
+        let (frame, start, id) = (d.win.frame, d.start, d.win.id)
+        DispatchQueue.main.async { ghost.show(window: frame, grabbedAt: start) }
+        // The reflow is AeroSpace's, so read the tiles once it has had time to land.
+        for delay in [0.12, 0.4] {
+            queue.asyncAfter(deadline: .now() + delay) {
+                guard drag?.win.id == id else { return }
+                let tiles = tilesNow(excluding: id)
+                DispatchQueue.main.async { ghost.tiles = tiles }
+            }
+        }
+    case (.move, true):
+        break // lifted: the ghost follows the pointer on the main thread
+    case (.move, false):
         setOrigin(d.ax, CGPoint(x: d.win.frame.minX + dx, y: d.win.frame.minY + dy))
     case (.resize, false):
         var f = d.win.frame
@@ -273,6 +490,7 @@ func scroll(_ event: CGEvent) -> Bool {
 func endActive() {
     guard active != nil else { return }
     active = nil
+    ghost.hide()
     let p = CGEvent(source: nil)?.location ?? .zero
     queue.async { finish(p) }
 }
@@ -289,13 +507,17 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         let f = event.flags
         guard f.contains(.maskAlternate), !f.contains(.maskCommand), !f.contains(.maskControl) else { break }
         let p = event.location
-        guard let win = onScreenWindows().first(where: { $0.frame.contains(p) }) else { log("down: no window at \(p)"); break }
+        guard let win = onScreenWindows().first(where: { $0.frame.contains(p) }) else {
+            let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            log("down: no window at \(p); raw \(raw.count): \(raw.prefix(6).map { "\($0[kCGWindowOwnerName as String] ?? "?") L\($0[kCGWindowLayer as String] ?? "?") \($0[kCGWindowBounds as String] ?? "?")" })"); break
+        }
         let mode: Mode = type == .leftMouseDown ? .move : .resize
         active = type == .leftMouseDown ? (mode, .leftMouseDragged, .leftMouseUp) : (mode, .rightMouseDragged, .rightMouseUp)
         queue.async { begin(mode, win, at: p) }
         return nil
     case .leftMouseDragged, .rightMouseDragged:
         guard active?.dragged == type else { break }
+        ghost.move(event.location)
         post(event.location)
         return nil
     case .scrollWheel:
@@ -303,6 +525,7 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
     case .leftMouseUp, .rightMouseUp:
         guard let a = active, a.up == type else { break }
         active = nil
+        ghost.hide()
         let p = event.location
         queue.async { finish(p) }
         return nil
@@ -332,11 +555,20 @@ guard let tap else {
 CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
 
+// An app coming forward raises its window over the floats; put them back on top.
+NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+    ownSwitchLock.lock(); let own = Date() < ownSwitchUntil; ownSwitchLock.unlock()
+    if !own { queue.async { raiseFloats() } }
+}
+
 // Exit with AeroSpace: its grant is ours, and its next start launches a fresh copy.
 NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { n in
     let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
     if app?.bundleIdentifier == "bobko.aerospace" { exit(0) }
 }
 
-NSApplication.shared.setActivationPolicy(.prohibited)
+// Accessory, not prohibited: the ghost is a window. AeroSpace leaves it alone
+// (an accessory app's window without a close button is not a window to it).
+NSApplication.shared.setActivationPolicy(.accessory)
+ghost = Ghost()
 NSApplication.shared.run()
