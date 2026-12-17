@@ -153,6 +153,9 @@ verify_windows(){
   fw(){ aerospace list-windows --focused --format '%{window-id}' 2>/dev/null; }
   changed(){ [ "$1" != "$2" ] && echo yes || echo "no ($1)"; }
 
+  # Park the pointer on the bar: focus follows the mouse, so a pointer resting
+  # over the test windows hands focus to whichever one opens under it.
+  mouse move 960 5
   dir=$(mktemp -d); printf 'macarchy-clip-test' > "$dir/a.txt"; printf b > "$dir/b.txt"; printf c > "$dir/c.txt"
   aerospace workspace "$ws"
   for f in a b c; do open -a TextEdit "$dir/$f.txt"; sleep 0.8; done
@@ -260,6 +263,7 @@ verify_desktop(){
   known(){ if [ "$2" = "$3" ]; then echo "  XPASS $1 (fixed upstream? drop the known() check)"
            else echo "  KNOWN $1  got[$2] want[$3]"; fi; }
 
+  mouse move 960 5   # off the windows, see verify_windows
   dir=$(mktemp -d); printf 'hello world again' > "$dir/t.txt"; printf u > "$dir/u.txt"; printf v > "$dir/v.txt"
   aerospace workspace "$ws"
   open -a TextEdit "$dir/t.txt"; sleep 1; open -a TextEdit "$dir/u.txt"; sleep 1.2
@@ -323,20 +327,26 @@ verify_desktop(){
   chk "without raising it over the float" "$([ "$(zorder "$u")" -lt "$(zorder "$v")" ] && echo yes || echo no)" "yes"
 
   # Tiles under the mouse, Hyprland style (omarchy-mac-mouse). u is closed first
-  # so the float cannot sit over a grab point; t and v are side by side.
+  # so the float cannot sit over a grab point; t and v are side by side. Grabs
+  # are in the top third: a Picture in Picture window floats over every
+  # workspace, usually in a bottom corner, and a ⌥-drag on it moves it instead.
   aerospace close --window-id "$u"; sleep 0.5
+  side(){ printf '%s %s\n' "$(frame "$t")" "$(frame "$v")" | awk '{ print ($1 == $5) ? "unknown" : ($1 < $5) ? "left" : "right" }'; }
   read -r x y wd ht <<<"$(frame "$t")"
-  mouse drag $((x + wd - 20)) $((y + ht / 2)) $((x + wd + 80)) $((y + ht / 2)) right alt; sleep 0.8
+  mouse drag $((x + wd - 20)) $((y + ht / 3)) $((x + wd + 80)) $((y + ht / 3)) right alt; sleep 0.8
   chk "⌥-right-drag on a tile moves its split" "$(frame "$t" | awk -v w="$wd" '{ d = $3 - w; print (d > 90 && d < 110) ? "yes" : "no (" d ")" }')" "yes"
-  read -r x y wd ht <<<"$(frame "$t")"; read -r vx _ vw _ <<<"$(frame "$v")"
-  mouse drag $((x + wd / 2)) $((y + ht / 2)) $((vx + vw * 3 / 4)) $((y + ht / 2)) alt; sleep 1.2
+  # Drop points come from the whole layout: once t lifts, v widens to fill it.
+  local left right
+  read -r left right <<<"$(printf '%s %s\n' "$(frame "$t")" "$(frame "$v")" | awk '{ l = $1 < $5 ? $1 : $5; r = $1 + $3 > $5 + $7 ? $1 + $3 : $5 + $7; print l + (r - l) / 5, l + (r - l) * 4 / 5 }')"
+  read -r x y wd ht <<<"$(frame "$t")"
+  mouse drag $((x + wd / 2)) $((y + ht / 3)) "$right" $((y + ht / 3)) alt; sleep 1.2
   chk "⌥-drag lifts a tile and drops it back into the layout" "$(layout "$t")" "h_tiles"
-  chk "on the right of the tile under the pointer" "$(( $(frame "$t" | awk '{ print $1 }') > $(frame "$v" | awk '{ print $1 }') ))" "1"
-  read -r x y wd ht <<<"$(frame "$t")"; read -r vx _ vw _ <<<"$(frame "$v")"
-  mouse drag $((x + wd / 2)) $((y + ht / 2)) $((vx + vw / 4)) $((y + ht / 2)) alt; sleep 1.2
-  chk "dropped on the left half, it goes left" "$(( $(frame "$t" | awk '{ print $1 }') < $(frame "$v" | awk '{ print $1 }') ))" "1"
+  chk "on the side of the pointer (right)" "$(side)" "right"
+  read -r x y wd ht <<<"$(frame "$t")"
+  mouse drag $((x + wd / 2)) $((y + ht / 3)) "$left" $((y + ht / 3)) alt; sleep 1.2
+  chk "and back on the left" "$(side)" "left"
   f0="$(frame "$t") $(frame "$v")"; read -r x y wd ht <<<"$(frame "$v")"
-  mouse drag $((x + wd / 2)) $((y + ht / 2)) $((x + wd / 2 + 2)) $((y + ht / 2 + 1)) alt; sleep 0.8
+  mouse drag $((x + wd / 2)) $((y + ht / 3)) $((x + wd / 2 + 2)) $((y + ht / 3 + 1)) alt; sleep 0.8
   chk "a ⌥-click focuses a tile and moves nothing" "$(fw) $(frame "$t") $(frame "$v")" "$v $f0"
 
   # ⌥⌃A: Omarchy's audio panel is Vorssaint's mixer.

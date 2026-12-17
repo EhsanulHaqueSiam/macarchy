@@ -52,6 +52,8 @@ say "Float helper (AeroSpace cannot resize floating windows)"
 make -C "$REPO" float
 say "Mouse helper (⌥-drag and ⌥-right-drag, tiled windows included)"
 make -C "$REPO" mouse
+say "Retile helper (main windows AeroSpace takes for dialogs)"
+make -C "$REPO" retile
 
 say "macOS defaults"
 "$REPO/macos-defaults.sh"

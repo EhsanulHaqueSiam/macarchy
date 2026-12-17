@@ -28,6 +28,10 @@ export PATH="/opt/homebrew/bin:$PATH"
 id=${AEROSPACE_WINDOW_ID:-$(aerospace list-windows --focused --format '%{window-id}' 2>/dev/null)}
 [ -n "$id" ] || exit 0
 
+# A main window AeroSpace mistook for a dialog (Notes, Maps, Music, TV on
+# macOS 27) is tiled first, so it fills its tile and nests like any other.
+"$HOME/.local/bin/omarchy-mac-retile" "$id"
+
 # One call for the whole picture (~10ms): every call delays the re-nest.
 all=$(aerospace list-windows --all --format '%{window-id} %{window-layout} %{workspace}' 2>/dev/null) || exit 0
 read -r _ layout ws <<<"$(awk -v id="$id" '$1 == id' <<<"$all")"

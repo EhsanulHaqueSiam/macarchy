@@ -24,10 +24,10 @@ bind	SUPER + mouse:272	moved	bin:omarchy-mac-mouse	⌥-drag moves a float, or li
 bind	SUPER + mouse:273	moved	bin:omarchy-mac-mouse	⌥-right-drag resizes a float, or moves a tile's split edge
 bind	SUPER + ALT + UP	adapted		Omarchy groups are AeroSpace containers: join-with stacks the pair
 bind	SUPER + ALT + DOWN	adapted		Omarchy groups are AeroSpace containers: join-with stacks the pair
-bind	SUPER + mouse_down	impossible		neither AeroSpace nor skhd can bind the scroll wheel
-bind	SUPER + mouse_up	impossible		neither AeroSpace nor skhd can bind the scroll wheel
-bind	SUPER + ALT + mouse_down	impossible		neither AeroSpace nor skhd can bind the scroll wheel
-bind	SUPER + ALT + mouse_up	impossible		neither AeroSpace nor skhd can bind the scroll wheel
+bind	SUPER + mouse_down	moved	bin:omarchy-mac-mouse	⌥-scroll down: next workspace (one step per trackpad swipe)
+bind	SUPER + mouse_up	moved	bin:omarchy-mac-mouse	⌥-scroll up: previous workspace
+bind	SUPER + ALT + mouse_down	moved	bin:omarchy-mac-mouse	⌥⌘-scroll down: next window in the group
+bind	SUPER + ALT + mouse_up	moved	bin:omarchy-mac-mouse	⌥⌘-scroll up: previous window in the group
 bind	SUPER + BACKSPACE	impossible		macOS cannot change another app's window opacity without disabling SIP
 bind	SUPER + ALT + code:34	impossible		no webcam overlay on macOS
 bind	SUPER + ALT + code:35	impossible		no webcam overlay on macOS

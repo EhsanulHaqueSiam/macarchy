@@ -49,6 +49,7 @@ if [ -d /Applications/Vorssaint.app ]; then
     || bad "vorssaint features that fight AeroSpace are on: ${on% } (switch them off in its Features hub)"
 fi
 [ -x "$HOME/.local/bin/omarchy-mac-float" ] && ok "float helper built (⌥-/⌥= on floating windows)" || bad "float helper (make float)"
+[ -x "$HOME/.local/bin/omarchy-mac-retile" ] && ok "retile helper built (Notes, Maps, Music, TV tile)" || bad "retile helper (make retile)"
 
 # JankyBorders execs bordersrc when started with no arguments, so a bordersrc
 # that never calls `borders` leaves it silently running on stock defaults -

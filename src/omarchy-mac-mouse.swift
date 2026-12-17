@@ -1,4 +1,4 @@
-// omarchy-mac-mouse: Hyprland's bindm (SUPER + mouse) on AeroSpace.
+// omarchy-mac-mouse: Omarchy's mouse bindings (SUPER + mouse) on AeroSpace.
 //
 //   ⌥-drag        floating: moves it.
 //                 tiled:    lifts it out of the layout (the other tiles close
@@ -7,6 +7,8 @@
 //   ⌥-right-drag  floating: resizes it from the corner nearest the grab.
 //                 tiled:    the split edge nearest the grab follows the pointer
 //                           (through `aerospace resize`).
+//   ⌥-scroll      next / previous workspace (Omarchy's SUPER + wheel).
+//   ⌥⌘-scroll     next / previous window in the group (SUPER + ALT + wheel).
 //
 // Why not Easy Move+Resize: AeroSpace follows a mouse move or resize of a tiled
 // window only while NSEvent.pressedMouseButtons == 1 (mouse.swift upstream).
@@ -24,6 +26,15 @@ import AppKit
 func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
 let aerospacePath = "/opt/homebrew/bin/aerospace"
+
+// Debugging: `touch ~/Library/Logs/omarchy-mac-mouse.log` and the helper appends
+// what it does there (checked at start; restart it to pick the file up).
+let logFile = FileHandle(forWritingAtPath: NSHomeDirectory() + "/Library/Logs/omarchy-mac-mouse.log")
+func log(_ s: @autoclosure () -> String) {
+    guard let logFile else { return }
+    logFile.seekToEndOfFile()
+    logFile.write("\(Date().timeIntervalSince1970) \(s())\n".data(using: .utf8)!)
+}
 let liftThreshold: CGFloat = 6 // points of travel before a tile lifts; a plain ⌥-click only focuses
 
 @discardableResult
@@ -32,10 +43,12 @@ func aerospace(_ args: String...) -> String {
     p.executableURL = URL(fileURLWithPath: aerospacePath)
     p.arguments = args
     p.standardOutput = out
-    p.standardError = FileHandle.nullDevice
+    p.standardError = logFile ?? FileHandle.nullDevice
+    p.standardInput = FileHandle.nullDevice
     guard (try? p.run()) != nil else { return "" }
     let data = out.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
+    if p.terminationStatus != 0 { log("aerospace \(args.joined(separator: " ")) exited \(p.terminationStatus)") }
     return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
@@ -105,7 +118,7 @@ let queue = DispatchQueue(label: "omarchy-mac-mouse")
 var drag: Drag?
 
 func begin(_ mode: Mode, _ win: OnScreen, at p: CGPoint) {
-    guard let ax = axWindow(pid: win.pid, id: win.id) else { drag = nil; return }
+    guard let ax = axWindow(pid: win.pid, id: win.id) else { log("begin: no AX window for \(win.id)"); drag = nil; return }
     let managed = managedWindows()
     let me = managed[win.id]
     let tiled = me.map { $0.layout != "floating" } ?? false
@@ -120,6 +133,7 @@ func begin(_ mode: Mode, _ win: OnScreen, at p: CGPoint) {
         if down && !inner(win.frame.maxY, area.maxY) { down = false } else if !down && !inner(win.frame.minY, area.minY) { down = true }
     }
     drag = Drag(mode: mode, win: win, ax: ax, tiled: tiled, start: p, growRight: right, growDown: down)
+    log("begin \(mode) \(win.id) tiled=\(tiled) at \(p)")
     aerospace("focus", "--window-id", "\(win.id)") // Hyprland focuses what you grab
     AXUIElementPerformAction(ax, kAXRaiseAction as CFString)
 }
@@ -130,6 +144,7 @@ func update(_ p: CGPoint) {
     switch (d.mode, d.tiled) {
     case (.move, true) where !d.lifted:
         guard hypot(dx, dy) >= liftThreshold else { return }
+        log("lift \(d.win.id)")
         aerospace("layout", "--window-id", "\(d.win.id)", "floating")
         setSize(d.ax, d.win.frame.size) // floating restores an older size; keep the tile's
         AXUIElementPerformAction(d.ax, kAXRaiseAction as CFString)
@@ -158,8 +173,9 @@ func signed(_ n: Int) -> String { n > 0 ? "+\(n)" : "\(n)" }
 
 func finish(_ p: CGPoint) {
     update(p)
-    guard let d = drag else { return }
+    guard let d = drag else { log("finish: no drag"); return }
     drag = nil
+    log("finish \(d.mode) \(d.win.id) lifted=\(d.lifted) at \(p)")
     guard d.mode == .move else { return }
     let id = "\(d.win.id)"
     let ws = aerospace("list-workspaces", "--monitor", "mouse", "--visible")
@@ -218,6 +234,39 @@ func post(_ p: CGPoint) {
 
 var tap: CFMachPort?
 
+// ⌥-scroll state. A wheel steps once per notch; a trackpad or Magic Mouse swipe
+// is a stream of tiny deltas plus momentum, so it steps once per gesture.
+var scrollSum = 0.0
+var scrollStepped = false
+
+/// One ⌥-scroll event; true when it was ours (and is swallowed).
+func scroll(_ event: CGEvent) -> Bool {
+    let f = event.flags
+    guard f.contains(.maskAlternate), !f.contains(.maskControl) else { return false }
+    let group = f.contains(.maskCommand)
+    let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
+    var dy = continuous ? event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+                        : Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
+    // Natural scrolling flips the reported delta; Omarchy's binding is on the wheel itself.
+    if NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice == true { dy = -dy }
+    if continuous {
+        if event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return true }
+        if event.getIntegerValueField(.scrollWheelEventScrollPhase) == 1 { scrollSum = 0; scrollStepped = false } // began
+        scrollSum += dy
+        guard !scrollStepped, abs(scrollSum) >= 30 else { return true }
+        scrollStepped = true
+        dy = scrollSum
+    }
+    guard dy != 0 else { return true }
+    let forward = dy < 0 // wheel down: Hyprland's mouse_down
+    log("scroll \(group ? "group" : "workspace") \(forward ? "forward" : "back") dy=\(dy) continuous=\(continuous)")
+    queue.async {
+        if group { aerospace("focus", "--boundaries-action", "wrap-around-the-workspace", forward ? "dfs-next" : "dfs-prev") }
+        else { aerospace("workspace", "--no-stdin", forward ? "next" : "prev") } // next/prev read stdin unless told not to
+    }
+    return true
+}
+
 /// Ends the drag in progress where the pointer is now. For a drag whose button-up
 /// never reached the tap (it is switched off while macOS thinks it is slow): left
 /// active, the tap would keep swallowing that button's events and break clicks.
@@ -231,6 +280,7 @@ func endActive() {
 let callback: CGEventTapCallBack = { _, type, event, _ in
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
+        log("tap disabled (\(type.rawValue))")
         endActive()
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         return Unmanaged.passUnretained(event)
@@ -239,7 +289,7 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         let f = event.flags
         guard f.contains(.maskAlternate), !f.contains(.maskCommand), !f.contains(.maskControl) else { break }
         let p = event.location
-        guard let win = onScreenWindows().first(where: { $0.frame.contains(p) }) else { break }
+        guard let win = onScreenWindows().first(where: { $0.frame.contains(p) }) else { log("down: no window at \(p)"); break }
         let mode: Mode = type == .leftMouseDown ? .move : .resize
         active = type == .leftMouseDown ? (mode, .leftMouseDragged, .leftMouseUp) : (mode, .rightMouseDragged, .rightMouseUp)
         queue.async { begin(mode, win, at: p) }
@@ -248,6 +298,8 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         guard active?.dragged == type else { break }
         post(event.location)
         return nil
+    case .scrollWheel:
+        if active == nil, scroll(event) { return nil }
     case .leftMouseUp, .rightMouseUp:
         guard let a = active, a.up == type else { break }
         active = nil
@@ -259,12 +311,17 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
     return Unmanaged.passUnretained(event)
 }
 
+// Launched from an AeroSpace callback, it inherits AEROSPACE_WINDOW_ID and
+// friends, which the aerospace CLI takes as the target of every command: a
+// stale window id made `workspace prev` relative to whatever window it named.
+for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("AEROSPACE_") { unsetenv(key) }
+
 guard AXIsProcessTrusted() else {
     FileHandle.standardError.write("omarchy-mac-mouse: no Accessibility grant (start it from AeroSpace)\n".data(using: .utf8)!)
     exit(1)
 }
 
-let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged]
+let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged, .scrollWheel]
 tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                         eventsOfInterest: types.reduce(0) { $0 | (CGEventMask(1) << $1.rawValue) },
                         callback: callback, userInfo: nil)

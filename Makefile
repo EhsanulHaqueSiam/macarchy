@@ -2,7 +2,7 @@
 # targets below need no flags.
 PKGS := aerospace skhd sketchybar borders bin zsh autoraise ghostty
 
-.PHONY: help install link relink unlink float mouse brew trust defaults colors services doctor verify parity keys dump docs
+.PHONY: help install link relink unlink float mouse retile brew trust defaults colors services doctor verify parity keys dump docs
 .DEFAULT_GOAL := help
 
 help:            ## show this help
@@ -22,6 +22,9 @@ unlink:          ## remove the symlinks; the configs stay here in the repo
 
 float:           ## build omarchy-mac-float (resizes floating windows) into ~/.local/bin
 	@swiftc -O src/omarchy-mac-float.swift -o $(HOME)/.local/bin/omarchy-mac-float && echo "built omarchy-mac-float"
+
+retile:          ## build omarchy-mac-retile (tiles main windows AeroSpace takes for dialogs) into ~/.local/bin
+	@swiftc -O src/omarchy-mac-retile.swift -o $(HOME)/.local/bin/omarchy-mac-retile && echo "built omarchy-mac-retile"
 
 mouse:           ## build omarchy-mac-mouse (⌥-drag / ⌥-right-drag, tiles included) into ~/.local/bin
 	@swiftc -O src/omarchy-mac-mouse.swift -o $(HOME)/.local/bin/omarchy-mac-mouse && echo "built omarchy-mac-mouse"

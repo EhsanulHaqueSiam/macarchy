@@ -86,6 +86,19 @@ switch workspace, and `exec-on-workspace-change` starts the new build. Started f
 a shell it exits with "no Accessibility grant". Keep Easy Move+Resize off; doctor
 flags it.
 
+**A helper started from an AeroSpace callback inherits `AEROSPACE_WINDOW_ID`**
+(and `AEROSPACE_FOCUSED_WORKSPACE`, ...), and the `aerospace` CLI takes it as the
+target of every command it runs. `omarchy-mac-mouse` clears them at start: with a
+stale id, `workspace prev` stepped relative to whatever window launched it. Any
+long-running helper started that way must do the same. `workspace next|prev`
+also needs `--no-stdin` outside a terminal.
+
+**AeroSpace floats every window without an enabled fullscreen button**, taking it
+for a dialog. On macOS 27 Notes, Maps, Music and TV expose none, so
+`omarchy-mac-dwindle` runs `omarchy-mac-retile` first, which tiles a float that
+is a standard, minimizable, zoomable, resizable window. Check a window's traits
+with an AX dump run through AeroSpace (a shell has no Accessibility here).
+
 **Never run brew's AutoRaise binary.** macOS keys a bare binary's Accessibility
 grant on its real path and its signature; brew's is ad-hoc signed (cdhash) under
 `Cellar/autoraise/<version>`, so every upgrade or reinstall loses the grant while
