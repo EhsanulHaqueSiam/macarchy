@@ -30,7 +30,7 @@ autoload -U up-line-or-beginning-search down-line-or-beginning-search
 zle -N up-line-or-beginning-search; zle -N down-line-or-beginning-search
 bindkey '^[[A' up-line-or-beginning-search; bindkey '^[OA' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search; bindkey '^[OB' down-line-or-beginning-search
-# Word jumps: Ctrl+arrows as on Linux; ⌘+arrows, which Ghostty sends as Alt+arrows
+# Word jumps: Ctrl+arrows as on Linux; ⌘+arrows, which the terminal sends as Alt+arrows
 # (Hyprland ALT = ⌘). Ctrl+Backspace/Delete kill a word. Home/End.
 bindkey '^[[1;5D' backward-word; bindkey '^[[1;5C' forward-word
 bindkey '^[[1;3D' backward-word; bindkey '^[[1;3C' forward-word

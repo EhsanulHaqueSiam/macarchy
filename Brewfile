@@ -8,7 +8,7 @@ tap "asmvik/formulae"   # skhd moved here from koekeishiya
 # and hotkeys. NEVER the bare "spaceman" cask: a different app, same .app name.
 cask "anomalyco/tap/spaceman"
 brew "asmvik/formulae/skhd"
-cask "vorssaint"                       # per-app volume mixer only (macos-defaults.sh turns the rest off)
+cask "vorssaint"                       # volume mixer + app/Homebrew update checks (macos-defaults.sh turns the rest off)
 cask "tinycast"                        # launcher + clipboard history (skhd opens it by tinycast:// links)
 
 # used by the bar and the bindings
@@ -21,10 +21,9 @@ brew "displayplacer"     # omarchy-mac-scale
 brew "ffmpeg"            # omarchy-mac-transcode
 brew "imagemagick"       # omarchy-mac-transcode
 brew "fzf"               # omarchy-mac-keys
-brew "duti"              # macos-defaults.sh: Ghostty as the default terminal
 
-# terminal + TUIs the bindings launch
-cask "ghostty"
+# TUIs the bindings launch. The terminal is Rex (superlogical.com), which is not
+# in Homebrew: install it by hand; omarchy-mac-run drives its CLI.
 brew "btop"
 brew "lazydocker"
 brew "lazygit"

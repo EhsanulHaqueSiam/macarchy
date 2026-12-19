@@ -27,7 +27,7 @@ fi
 
 say "Linking configs (GNU stow)"
 mkdir -p "$HOME/.config" "$HOME/.local/bin" "$HOME/Library/Application Support/Spaceman"
-PKGS="spaceman skhd bin zsh ghostty"
+PKGS="spaceman skhd bin zsh"
 # stow aborts the whole run on a real file where a link should go: a fresh
 # Mac's own ~/.zshrc, or a link some tool rewrote in place (sed -i does that).
 # Move those aside instead. A path that already resolves into the repo (a link,

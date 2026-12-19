@@ -89,15 +89,6 @@ for line in open(SKHD):
         mods, key = [], lhs
     add(sec, mods, key.strip(), cmd, note)
 
-# ---- ghostty: global keybinds (the ⌥` Quake console) --------------------
-GHOSTTY = os.path.expanduser("~/.config/ghostty/config")
-for line in open(GHOSTTY) if os.path.exists(GHOSTTY) else []:
-    m = re.match(r"^\s*keybind\s*=\s*global:([^=]+)=(\S+)", line)
-    if m:
-        *mods, key = m.group(1).split("+")
-        note = "Toggle Quake console (Ghostty)" if m.group(2) == "toggle_quick_terminal" else m.group(2)
-        add("windows", mods, "`" if key == "grave_accent" else key, m.group(2), note)
-
 print("OMARCHY ON MACOS  —  ⌥ = SUPER,  ⌘ = Hyprland ALT,  ⌃ = CTRL")
 print("Spaceman binds the window manager, skhd binds everything that launches.")
 print("Health: omarchy-mac-doctor")
@@ -123,7 +114,8 @@ MACOS DIVERGENCES (deliberate)
   Spaceman's own extras: drag a tile onto another to swap it, drag an edge to
     resize, three-finger swipe between workspaces, ⌥\\ scratchpad.
   Mission Control is ⌥⌃⌘X and Night Shift ⌥⌃⌘N (Mac extras, unused upstream).
-  ⌥` is Ghostty's quick terminal, Omarchy's Quake console. ⌥U and ⌥⌃X bring
+  ⌥` is Rex's Quick Terminal (its own global shortcut, set in Rex's
+    Settings), Omarchy's Quake console. ⌥U and ⌥⌃X bring
     up T3 Code, where the agents run.
   PRINT is F13. Move any window with ⌃⌘+drag.
   ⌥-drag / ⌥-right-drag are gone: drag tiles by their title bar instead.

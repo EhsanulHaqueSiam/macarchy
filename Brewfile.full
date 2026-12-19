@@ -1,42 +1,81 @@
-tap "asmvik/formulae", "https://github.com/asmvik/homebrew-formulae.git"
-tap "felixkratz/formulae", "https://github.com/FelixKratz/homebrew-formulae"
-tap "lizardbyte/homebrew"
-tap "nikitabobko/tap"
-tap "smudge/smudge"
+tap "abue-ammar/tinycast", trusted: { casks: ["tinycast"] }
+tap "anomalyco/tap"
+tap "asmvik/formulae", "https://github.com/asmvik/homebrew-formulae.git", trusted: true
+tap "daytonaio/cli"
+tap "dopplerhq/doppler", "https://github.com/DopplerHQ/homebrew-doppler.git", trusted: true
+tap "lizardbyte/homebrew", trusted: true
+tap "openclaw/tap"
+tap "smudge/smudge", trusted: true
+tap "supabase/tap"
+tap "usehoplite/tap"
+# Static checker for GitHub Actions workflow files
+brew "actionlint"
+# Simple, modern, secure file encryption
+brew "age"
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
-# Get/set bluetooth power and discoverable state
-brew "blueutil"
 # Resource monitor. C++ version and continuation of bashtop and bpytop
 brew "btop"
+# Command-line tool to manipulate Android App Bundles
+brew "bundletool"
+# Tool for emulating mouse and keyboard events
+brew "cliclick"
+# Wrap Gemini CLI, Codex, Claude Code, Qwen Code as an API service
+brew "cliproxyapi"
+# Cross-platform make
+brew "cmake"
 # Dependency manager for Cocoa projects
 brew "cocoapods"
+# GNU File, Shell, and Text utilities
+brew "coreutils"
+# Development kit for the Java programming language
+brew "openjdk@21"
+# Static code analysis for Kotlin
+brew "detekt"
 # Utility to configure multi-display resolutions and arrangements
 brew "displayplacer"
+# CLI for interacting with Doppler secrets and configuration
+brew "doppler"
 # More intuitive version of du in rust
 brew "dust"
+# Select default apps for documents and URL schemes on macOS
+brew "duti"
 # Modern, maintained replacement for ls
 brew "eza"
 # Like neofetch, but much faster because written mostly in C
 brew "fastfetch"
 # Simple, fast and user-friendly alternative to find
 brew "fd"
+# Play, record, convert, and stream select audio and video codecs
+brew "ffmpeg"
 # Command-line fuzzy finder written in Go
 brew "fzf"
 # GitHub command-line tool
 brew "gh"
+# Multi-platform software reverse engineering framework
+brew "ghidra", pin: true
+# Audit git repos for secrets
+brew "gitleaks"
 # Tool for glamorous shell scripts
 brew "gum"
 # Agent multiplexer that lives in your terminal
 brew "herdr"
+# Client library for huggingface.co hub
+brew "hf"
 # Tools and libraries to manipulate images in select formats
 brew "imagemagick"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
+# Statically typed programming language for the JVM
+brew "kotlin"
+# Anti-bikeshedding Kotlin linter with built-in formatter
+brew "ktlint"
 # Lazier way to manage everything docker
 brew "lazydocker"
 # Simple terminal UI for git commands
 brew "lazygit"
+# Postgres C API library
+brew "libpq"
 # Package manager for the Lua programming language
 brew "luarocks"
 # Mac App Store command-line interface
@@ -49,12 +88,16 @@ brew "mosh"
 brew "mpv"
 # Ambitious Vim-fork focused on extensibility and agility
 brew "neovim"
-# Development kit for the Java programming language
-brew "openjdk@21"
+# PDF rendering library (based on the xpdf-3.0 code base)
+brew "poppler"
+# Convert bitmaps to vector graphics
+brew "potrace"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # Cross-shell prompt for astronauts
 brew "starship"
+# Organize software neatly under a single directory tree (e.g. /usr/local)
+brew "stow"
 # Change macOS audio source from the command-line
 brew "switchaudio-osx"
 # Easiest, most secure way to use WireGuard and 2FA
@@ -63,35 +106,70 @@ brew "tailscale"
 brew "tldr"
 # Terminal multiplexer
 brew "tmux"
+# Extremely fast Python package installer and resolver, written in Rust
+brew "uv"
 # Watch files and take action when they change
 brew "watchman"
+# CLI tool for Cloudflare Workers
+brew "wrangler"
 # Shell extension to navigate your filesystem faster
 brew "zoxide"
-# A window border system for macOS
-brew "felixkratz/formulae/borders", trusted: true
-# Custom macOS statusbar with shell plugin, interaction and graph support
-brew "felixkratz/formulae/sketchybar", trusted: true
-# A CLI for configuring 'Night Shift' on macOS 🌕🌖🌗🌘🌑
+# OpenCode V2 - the AI coding agent for the terminal
+brew "anomalyco/tap/opencode-v2", trusted: true
+# Simple hotkey-daemon for macOS.
+brew "asmvik/formulae/skhd", trusted: true
+# Daytona CLI
+brew "daytonaio/cli/daytona", trusted: true
+# Remote software testing and execution
+brew "openclaw/tap/crabbox", trusted: true
+# A CLI for configuring 'Night Shift' on macOS & Linux 🌕🌖🌗🌘🌑
 brew "smudge/smudge/nightlight", trusted: true
-# AeroSpace is an i3-like tiling window manager for macOS
-cask "nikitabobko/tap/aerospace", trusted: true
+# Supabase CLI
+brew "supabase/tap/supabase-beta", trusted: true
+# Run Hoplite's coding agent from your terminal
+brew "usehoplite/tap/hoplite", trusted: true
+# Password manager that keeps all passwords secure behind one password
+cask "1password"
+# Command-line interface for 1Password
+cask "1password-cli"
 # Command-line tools for building and debugging Android apps
 cask "android-commandlinetools"
+# Terminal interface for Antigravity agents
+cask "antigravity-cli"
+# Custom Discord App
+cask "equibop"
+# Web browser
+cask "firefox"
+# JetBrains Mono patched with Nerd Fonts developer icons
 cask "font-jetbrains-mono-nerd-font"
+# Icon-only font providing Nerd Fonts symbols for terminal fallback
 cask "font-symbols-only-nerd-font"
-# Terminal emulator that uses platform-native UI and GPU acceleration
-cask "ghostty"
-# Open-source cross-platform alternative to AirDrop
-cask "localsend"
+# Set of tools to manage resources and applications hosted on Google Cloud
+cask "gcloud-cli"
+# Terminal emulator as alternative to Apple's Terminal app
+cask "iterm2"
 # Knowledge base that works on top of a local folder of plain text Markdown files
 cask "obsidian"
 # Replacement for Docker Desktop
 cask "orbstack"
-# Instant messaging application focusing on security
-cask "signal"
-mas "GarageBand", id: 682658836
-mas "iMovie", id: 408981434
-mas "Keynote", id: 361285480
-mas "Numbers", id: 361304891
-mas "Pages", id: 361309726
+# Open source virtual/remote desktop application
+cask "rustdesk"
+# Tiling window manager with stable logical windows
+cask "anomalyco/tap/spaceman", trusted: true
+# Minimal GUI for AI code agents
+cask "t3-code"
+# Application launcher and productivity tool
+cask "tinycast"
+# Open-source code editor
+cask "visual-studio-code"
+# Menu bar toolkit with keep-awake, system monitor and volume mixer
+cask "vorssaint"
 mas "Xcode", id: 497799835
+vscode "ms-vscode-remote.remote-ssh"
+vscode "ms-vscode-remote.remote-ssh-edit"
+vscode "ms-vscode.remote-explorer"
+uv "agent-reach", source: "https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip"
+uv "google-colab-cli"
+uv "graphifyy"
+uv "okflint"
+uv "tools-registry[proxy]"

@@ -8,7 +8,7 @@
 # grant, and that cannot be given to sshd from the command line, so screencapture
 # just fails with "could not create image from display".
 #
-# It opens throwaway Ghostty windows on an empty workspace, captures the bar and
+# It opens throwaway Rex windows on an empty workspace, captures the bar and
 # the tiling behaviour, records a short clip of workspace switching and split
 # flipping, converts it to a GIF, then closes what it opened.
 set -uo pipefail
@@ -41,7 +41,7 @@ crop(){ sleep 1.2; $SC -x -R"$2" "$OUT/$1.png"; echo "  $1.png"; }
 fire(){ $SM ctl $1 >/dev/null 2>&1; sleep 1.2; }
 
 $SM ctl switch "$WS"; sleep 1
-for i in 1 2 3; do open -na Ghostty; sleep 2.5; done
+for i in 1 2 3; do "$HOME/.local/bin/omarchy-mac-run"; sleep 2.5; done
 $SM ctl switch "$WS"; sleep 2
 
 echo "stills:"
@@ -72,7 +72,7 @@ ffmpeg -y -i /tmp/macarchy-demo.mov \
 rm -f /tmp/macarchy-demo.mov
 
 echo "cleanup:"
-# The demo Ghosttys are the focused window each time round; ⌥W's helper closes it.
+# The demo terminals are the focused window each time round; ⌥W's helper closes it.
 for _ in 1 2 3; do "$HOME/.local/bin/omarchy-mac-window" close 2>/dev/null; sleep 0.6; done
 $SM ctl switch 1 >/dev/null 2>&1
 echo "  done"

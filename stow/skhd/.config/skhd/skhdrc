@@ -27,7 +27,7 @@ ctrl + cmd - backspace : ~/.local/bin/omarchy-mac-window close-others  # Close a
 alt + cmd - f : ~/.local/bin/omarchy-mac-window fullscreen  # Full width (macOS native fullscreen)
 alt - m : ~/.local/bin/omarchy-mac-window minimize  # Minimize window (macOS)
 # Spaceman's Scratchpad Lab (its own chords ⌥\ / ⌥⇧\ do the same). Omarchy's
-# Quake console, ⌥`, is Ghostty's quick terminal: a global keybind in Ghostty's config.
+# Quake console, ⌥`, is Rex's Quick Terminal: a global shortcut set in Rex's Settings.
 alt - s : /opt/homebrew/bin/spaceman ctl scratchpad toggle  # Toggle scratchpad
 alt + cmd - s : /opt/homebrew/bin/spaceman ctl scratchpad mark  # Move window to scratchpad
 
@@ -40,6 +40,16 @@ alt - c : /opt/homebrew/bin/skhd -k "cmd - c"  # Universal copy
 alt - v : /opt/homebrew/bin/skhd -k "cmd - v"  # Universal paste
 alt - x : /opt/homebrew/bin/skhd -k "cmd - x"  # Universal cut
 alt - a : /opt/homebrew/bin/skhd -k "cmd - a"  # Select all
+# The same keys arriving from omarchy over RustDesk (this replaced Hammerspoon).
+# RustDesk passes the held Super through as Ctrl (its Ctrl/Cmd swap is on), and
+# omarchy's universal keys send Ctrl+key, which the swap turns into Cmd+key, so
+# Super+C/V/X/A land here as Ctrl+Cmd+key. Omarchy's clipboard manager pastes
+# with Shift+Insert, which arrives as Shift+Help (0x72).
+ctrl + cmd - c : /opt/homebrew/bin/skhd -k "cmd - c"  # Copy (from omarchy over RustDesk)
+ctrl + cmd - v : /opt/homebrew/bin/skhd -k "cmd - v"  # Paste (from omarchy over RustDesk)
+ctrl + cmd - x : /opt/homebrew/bin/skhd -k "cmd - x"  # Cut (from omarchy over RustDesk)
+ctrl + cmd - a : /opt/homebrew/bin/skhd -k "cmd - a"  # Select all (from omarchy over RustDesk)
+shift - 0x72 : /opt/homebrew/bin/skhd -k "cmd - v"  # Paste from omarchy's clipboard manager (Shift+Insert)
 alt + ctrl - v : /usr/bin/open -g tinycast://command/clipboard-history  # Clipboard manager (Tinycast)
 
 # --- applications -------------------------------------------------------
@@ -65,7 +75,6 @@ alt + shift + cmd - m : ~/.local/bin/omarchy-mac-run "command -v cliamp >/dev/nu
 alt + shift - d : ~/.local/bin/omarchy-mac-run lazydocker  # Docker
 alt + shift - q : /usr/bin/open -a Calculator  # Calculator
 alt + shift - t : ~/.local/bin/omarchy-mac-run btop  # Activity
-alt + shift - g : /usr/bin/open -a Signal  # Signal
 alt + shift - w : ~/.local/bin/omarchy-mac-note  # Omawrite (daily note)
 alt + shift - 0x2C : /usr/bin/open -a Passwords  # Passwords
 alt + shift + ctrl - a : ~/.local/bin/omarchy-mac-run "claude --permission-mode auto"  # Agent

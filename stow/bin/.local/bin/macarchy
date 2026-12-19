@@ -4,7 +4,7 @@
 set -uo pipefail
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
 REPO="${MACARCHY_REPO:-$HOME/macarchy}"
-PKGS="spaceman skhd bin zsh ghostty"
+PKGS="spaceman skhd bin zsh"
 SM=/opt/homebrew/bin/spaceman
 CFG="$HOME/Library/Application Support/Spaceman/config.toml"
 
@@ -37,9 +37,9 @@ USAGE
 # compare chords without knowing either file's syntax. `passthrough` lists the
 # apps an skhd per-app block hands the chord to (`"app" ~`).
 dump_bindings(){
-  /usr/bin/python3 - "$CFG" "$HOME/.config/skhd/skhdrc" "$HOME/.config/ghostty/config" "${1:-tsv}" <<'PYEOF'
+  /usr/bin/python3 - "$CFG" "$HOME/.config/skhd/skhdrc" "${1:-tsv}" <<'PYEOF'
 import json, os, re, sys
-cfg, skhd, ghostty, fmt = sys.argv[1:5]
+cfg, skhd, fmt = sys.argv[1:4]
 ORDER = ["ctrl", "alt", "shift", "cmd"]
 ALIAS = {"opt": "alt", "option": "alt", "command": "cmd", "control": "ctrl"}
 KEYS = {"-": "minus", "=": "equal", "`": "grave", ",": "comma", ".": "period", "/": "slash",
@@ -90,14 +90,6 @@ for line in open(skhd):
     rows.append({"tool": "skhd", "chord": canon([x.strip() for x in mods.split("+") if x.strip()], key),
                  "raw": lhs, "action": cmd.strip(), "desc": desc.strip(),
                  "passthrough": list(through) if block else []})
-# Ghostty's global keybinds (the ⌥` quick terminal) fire app-wide like a hotkey.
-GHOSTTY_DESC = {"toggle_quick_terminal": "Toggle Quake console (Ghostty quick terminal)"}
-for line in open(ghostty) if os.path.exists(ghostty) else []:
-    m = re.match(r"^\s*keybind\s*=\s*global:([^=]+)=(\S+)", line)
-    if m:
-        *mods, key = m.group(1).split("+")
-        rows.append({"tool": "ghostty", "chord": canon(mods, key), "raw": m.group(1),
-                     "action": m.group(2), "desc": GHOSTTY_DESC.get(m.group(2), m.group(2))})
 if fmt == "json":
     print(json.dumps(rows, indent=2))
 else:

@@ -113,8 +113,8 @@ CoreGraphics instead (the `frame` helper in `macarchy`).
 **Terminals open in Rex, through its CLI.** `omarchy-mac-run` calls `rex run`, which
 talks to the Rex server over its socket. Don't drive a terminal over AppleScript:
 macOS needs an Automation grant per calling app, and an unanswered grant prompt
-hangs the call with no error. Ghostty stays only for the ⌥` quick terminal; never go
-back to `open -na Ghostty`, every call started a Ghostty that outlived its window.
+hangs the call with no error. ⌥` is Rex's Quick Terminal, a global shortcut set in
+Rex's own Settings, so it shows in neither config. Ghostty is gone; don't bring it back.
 
 **Non-interactive ssh reads only `~/.zshenv`.** Tool environment that scripts
 and agents need (Android SDK, `JAVA_HOME`, PATH) lives there, not in `.zshrc`.

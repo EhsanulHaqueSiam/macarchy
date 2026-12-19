@@ -1,6 +1,6 @@
 # Omarchy on macOS. `.stowrc` points stow at ./stow -> $HOME, so the stow
 # targets below need no flags.
-PKGS := spaceman skhd bin zsh ghostty
+PKGS := spaceman skhd bin zsh
 
 .PHONY: help install link relink unlink window brew trust defaults services doctor verify parity keys dump docs
 .DEFAULT_GOAL := help

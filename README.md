@@ -59,7 +59,6 @@ macarchy/
 └── stow/
     ├── spaceman/   Library/Application Support/Spaceman/config.toml
     ├── skhd/       .config/skhd/skhdrc
-    ├── ghostty/    .config/ghostty/{config,themes/last-horizon}
     ├── zsh/        .zshrc, .zshenv, .config/zsh/omarchy.zsh
     └── bin/        .local/bin/omarchy-mac-*
 src/omarchy-mac-window.swift   close, quit, native fullscreen, minimize; `make window`
@@ -103,7 +102,7 @@ Spaceman's own default shortcuts (`⌥H/J/K/L`, `⌥/`, `⌥⇧F` ...) are off (
 | `⌥⌃Tab` | former workspace |
 | `Alt+Tab` | cycle windows (Omarchy's ALT+TAB; it replaces the macOS app switcher) |
 | `⌥S` / `⌥⌘S` | show the scratchpad / send a window there |
-| `` ⌥` `` | Quake console: Ghostty's quick terminal |
+| `` ⌥` `` | Quake console: Rex's Quick Terminal (set the shortcut in Rex's Settings) |
 | `⌥⌃⌘F` | full screen desktop: menu bar and gaps away together |
 | `⌥Return` | terminal |
 | `⌥Space` | launcher |
@@ -199,7 +198,7 @@ macarchy reload            # retile, restart skhd
 
 ## Startup
 
-At login: Spaceman (its own login item, from its setup tour), skhd (launchd agent) and Ghostty (login item, hidden with no window), so `` ⌥` `` and `⌥Return` work before anything is opened. `omarchy-mac-doctor` runs 25s after login and posts a notification if anything is off. `macos-defaults.sh` also sets `pmset autorestart` so a power cut does not leave the Mac off.
+At login: skhd (launchd agent), Tinycast (launcher and clipboard) and Vorssaint (menu bar). Spaceman starts at login only if you turn that on in its setup tour; on a Mac you rarely sit at, open it when you need tiling, since skhd's window chords need it running. Rex opens on the first `⌥Return`. `omarchy-mac-doctor` runs 25s after login and posts a notification if anything is off. `macos-defaults.sh` also sets `pmset autorestart` so a power cut does not leave the Mac off.
 
 A locked screen is fine for remote work: iOS Simulators and Android emulators boot, stream and take input through T3 Code's device hub while locked. Only the window manager waits, since macOS hides windows from Accessibility until unlock.
 

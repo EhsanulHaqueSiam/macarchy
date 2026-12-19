@@ -42,11 +42,15 @@ elif tail -1 "/tmp/skhd_$USER.err.log" 2>/dev/null | /usr/bin/grep -q "secure ke
 else bad "skhd (grant Input Monitoring, then: skhd --restart-service)"; fi
 # It swallows ⌥-drags and fights Spaceman's own tile dragging.
 pgrep -fq 'Easy Move\+Resize.app' && bad "easy move+resize running: it fights Spaceman's drags (pkill -f 'Easy Move+Resize.app')"
+# Tinycast's own palette hotkey on ⌘ alone takes that chord from every app (⌘A ate Select All).
+tc=$(defaults read com.abueammar.tinycast hotkey.togglePalette 2>/dev/null | /usr/bin/grep -o '"carbonModifiers":[0-9]*' | cut -d: -f2)
+[ "${tc:-0}" != 256 ] && ok "tinycast hotkey leaves app chords alone" \
+  || bad "tinycast palette hotkey is ⌘+key, which apps lose (run macos-defaults.sh, then restart Tinycast)"
 # Vorssaint updates can turn features back on; its window ones fight Spaceman.
 if [ -d /Applications/Vorssaint.app ]; then
   on=$(for f in switcher windowLayout windowMaximizer focusFollowsMouse superKey notch dockClick dockPreview autoQuit spacesOrder; do
          [ "$(defaults read com.vorssaint.utils "featureAvailable.$f" 2>/dev/null)" = 0 ] || printf '%s ' "$f"; done)
-  [ -z "$on" ] && ok "vorssaint: window features off (mixer only)" \
+  [ -z "$on" ] && ok "vorssaint: window features off" \
     || bad "vorssaint features that fight Spaceman are on: ${on% } (switch them off in its Features hub)"
 fi
 [ -x "$HOME/.local/bin/omarchy-mac-window" ] && ok "window helper built (⌥W, ⌥Q, ⌥⌘F, ⌥M)" || bad "window helper (make window)"
@@ -65,7 +69,7 @@ for r in json.load(sys.stdin):
     c = r["chord"]
     seen.setdefault(c, set()).add(r["tool"])
 print(" ".join(sorted(c for c, tools in seen.items() if len(tools) > 1)))')
-[ -z "$clash" ] && ok "spaceman/skhd/ghostty bindings disjoint" || bad "chords bound in two tools (they will double-fire): $(echo "$clash" | tr '\n' ' ')"
+[ -z "$clash" ] && ok "spaceman/skhd bindings disjoint" || bad "chords bound in two tools (they will double-fire): $(echo "$clash" | tr '\n' ' ')"
 # A PC keyboard's Win key is ⌘ to macOS; omarchy-mac-keyboard-super swaps it
 # with Alt so Win is SUPER (⌥), as on Omarchy.
 defaults -currentHost read -g 2>/dev/null | /usr/bin/grep -q 'com.apple.keyboard.modifiermapping' \
@@ -83,7 +87,6 @@ nc -z 127.0.0.1 5900 >/dev/null 2>&1 && ok "screen sharing (5900)" || bad "scree
 [ -x "$HOME/.local/bin/omarchy-mac-switch-user" ] && ok "switch-user (power menu)" || bad "switch-user helper missing"
 [ "$(defaults read com.apple.WindowManager EnableTilingByEdgeDrag 2>/dev/null)$(defaults read com.apple.WindowManager EnableTilingOptionAccelerator 2>/dev/null)" = "00" ] \
   && ok "macOS window tiling off (Spaceman owns tiling)" || bad "macOS tiling still on (run macos-defaults.sh)"
-pgrep -xq ghostty && ok "ghostty running (⌥\` quick terminal ready)" || bad "ghostty not running (open -a Ghostty; macos-defaults.sh adds the login item)"
 [ "$(pmset -g | awk '$1=="autorestart"{print $2}')" = 1 ] && ok "restarts after power loss" || bad "autorestart off (sudo pmset -a autorestart 1)"
 [ -f "$HOME/Library/KeyBindings/DefaultKeyBinding.dict" ] && ok "Linux text keys (⌃←/→ words, Home/End)" || bad "text keys (run macos-defaults.sh)"
 # Optional: the one Omarchy chord that needs a hand-made Shortcuts automation.

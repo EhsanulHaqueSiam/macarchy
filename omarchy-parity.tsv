@@ -106,7 +106,8 @@ widget	omarchy.elsewhen	moved	alt-ctrl-cmd-e	the world clock is a chord (Clock a
 widget	omarchy.weather	moved	alt-ctrl-cmd-w	weather is a chord, not a bar widget
 widget	omarchy.tray	native		macOS status items live in the menu bar
 widget	omarchy.keyboard-layout	na		one keyboard layout
-bind	SUPER + SHIFT + code:49	impossible		the Quake console is Ghostty's quick terminal (⌥`), which holds only its own terminal
+bind	SUPER + code:49	native		Rex's Quick Terminal on ⌥`, a global shortcut set in Rex's Settings (in neither config)
+bind	SUPER + SHIFT + code:49	impossible		the Quake console is Rex's Quick Terminal (⌥`, set in Rex), which holds only its own terminal
 bind	SUPER + D	impossible		Omarchy's voice agent (omarchy-voice) has no macOS build
 bind	SUPER + CTRL + BACKSPACE	impossible		macOS cannot force another app's window to a square aspect
 widget	omarchy.camera	native		macOS shows its own camera-in-use dot in the menu bar
