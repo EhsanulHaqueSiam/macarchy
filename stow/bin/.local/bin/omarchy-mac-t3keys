@@ -3,7 +3,7 @@
 empty output means every T3 binding works inside T3.
 
 Reads T3's live keymap (~/.t3/userdata/keybindings.json; mod = ⌘, alt = ⌥) and
-checks each chord against what would take it first: an AeroSpace or skhd
+checks each chord against what would take it first: a Spaceman or skhd
 binding (unless an skhd block passes it through inside T3 with `~`), or one of
 macOS's screenshot shortcuts. `macarchy verify` runs it.
 """
@@ -11,12 +11,9 @@ import json, os, re, subprocess
 
 HOME = os.path.expanduser("~")
 T3_KEYS = os.path.join(HOME, ".t3/userdata/keybindings.json")
-SKHDRC = os.path.join(HOME, ".config/skhd/skhdrc")
-MODS = ("alt", "cmd", "ctrl", "shift")
 KEYS = {"arrowup": "up", "arrowdown": "down", "arrowleft": "left", "arrowright": "right", "enter": "return",
         "[": "lbracket", "]": "rbracket", "=": "equal", "-": "minus", "esc": "escape", "backtick": "grave",
-        "0x21": "lbracket", "0x1e": "rbracket", "0x18": "equal", "0x1b": "minus", "0x2c": "slash",
-        "0x2b": "comma", "0x2f": "period", "0x32": "grave", "0x29": "semicolon"}
+        "`": "grave", ",": "comma", ".": "period", "/": "slash", ";": "semicolon", "\\": "backslash"}
 SYMBOLS = {"ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘"}
 
 def t3_chord(key):
@@ -26,24 +23,10 @@ def t3_chord(key):
     m = frozenset(mods[p] for p in parts[:-1]) | ({"shift"} if plus else set())
     return m, KEYS.get(parts[-1].lower(), parts[-1].lower())
 
-def mac_chord(tool, chord):
-    if tool == "aerospace":
-        p = chord.split("-")
-        m, k = [x for x in p if x in MODS], "-".join(x for x in p if x not in MODS)
-    else:
-        mm, _, k = chord.rpartition("-")
-        m = [x.strip() for x in mm.split("+") if x.strip()]
-    return frozenset(m), KEYS.get(k.strip().lower(), k.strip().lower())
-
-def passed_through():
-    """skhd chords whose per-app block lets T3 Code have them."""
-    out, block = set(), None
-    for line in open(SKHDRC):
-        s = line.strip()
-        if s.endswith("["): block = s[:-1].strip()
-        elif s == "]": block = None
-        elif block and s.startswith('"t3 code') and s.endswith("~"): out.add(mac_chord("skhd", block))
-    return out
+def mac_chord(chord):
+    """macarchy's canonical chord, ctrl+alt+shift+cmd+key."""
+    *mods, key = chord.split("+")
+    return frozenset(mods), key
 
 def macos_screenshots():
     """⌘⇧3 / ⌃⌘⇧3 / ⌘⇧4 / ⌃⌘⇧4 unless macos-defaults.sh switched them off."""
@@ -59,8 +42,8 @@ def macos_screenshots():
 
 macarchy = os.path.join(HOME, ".local/bin/macarchy")
 rows = json.loads(subprocess.run([macarchy, "bindings", "--json"], capture_output=True, text=True).stdout or "[]")
-taken = {mac_chord(r["tool"], r["chord"]): f"macarchy {r['tool']}: {r['desc'] or r['action']}" for r in rows}
-for c in passed_through(): taken.pop(c, None)
+taken = {mac_chord(r["chord"]): f"macarchy {r['tool']}: {r['desc'] or r['action']}"
+         for r in rows if not any(a.startswith("t3 code") for a in r.get("passthrough", []))}
 taken.update(macos_screenshots())
 
 seen = set()

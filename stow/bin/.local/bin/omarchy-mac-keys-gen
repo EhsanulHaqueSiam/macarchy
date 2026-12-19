@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # Render the keybinding sheet straight from the two files that actually bind
 # the keys, so it can never drift:
-#   ~/.aerospace.toml       native window/workspace commands
+#   Spaceman's config.toml  window/workspace commands ([shortcuts.bindings])
 #   ~/.config/skhd/skhdrc   anything that runs a program
 # Sections come from the `# --- name ---` headers; the description is the
 # trailing `# comment` on each binding.
 import os, re
 
-AERO = os.path.expanduser("~/.aerospace.toml")
+SPACEMAN = os.path.expanduser("~/Library/Application Support/Spaceman/config.toml")
 SKHD = os.path.expanduser("~/.config/skhd/skhdrc")
 BIN = os.path.expanduser("~/.local/bin/omarchy-mac-")
 
@@ -42,9 +42,9 @@ def add(sec, mods, key, cmd, note):
         order.append(sec)
     sections[sec].append((pretty(mods, key), describe(cmd, note)))
 
-# ---- aerospace: only [mode.main.binding] -------------------------------
+# ---- spaceman: only [shortcuts.bindings] -------------------------------
 sec, table = None, None
-for line in open(AERO):
+for line in open(SPACEMAN):
     s = line.strip()
     if s.startswith("[") and s.endswith("]"):
         table = s
@@ -53,14 +53,12 @@ for line in open(AERO):
     if m:
         sec = m.group(1).strip()
         continue
-    if table != "[mode.main.binding]" or not sec:
+    if table != "[shortcuts.bindings]" or not sec:
         continue
-    m = re.match(r"^([a-z0-9-]+)\s*=\s*\[?'([^']*)'[^#]*(?:#\s*(.*))?$", s)  # 'cmd' or ['cmd', ...]: first cmd
+    m = re.match(r'^"([^"]+)"\s*=\s*"([^"]*)"\s*(?:#\s*(.*))?$', s)
     if m:
-        parts = m.group(1).split("-")
-        mods = [p for p in parts if p in SYM]
-        key = "-".join(p for p in parts if p not in SYM)
-        add(sec, mods, key, m.group(2), m.group(3))
+        mods, _, key = m.group(1).rpartition("+")
+        add(sec, mods.split("+"), key or "+", m.group(2), m.group(3))
 
 # ---- skhd ---------------------------------------------------------------
 sec = block = None
@@ -91,8 +89,17 @@ for line in open(SKHD):
         mods, key = [], lhs
     add(sec, mods, key.strip(), cmd, note)
 
+# ---- ghostty: global keybinds (the ⌥` Quake console) --------------------
+GHOSTTY = os.path.expanduser("~/.config/ghostty/config")
+for line in open(GHOSTTY) if os.path.exists(GHOSTTY) else []:
+    m = re.match(r"^\s*keybind\s*=\s*global:([^=]+)=(\S+)", line)
+    if m:
+        *mods, key = m.group(1).split("+")
+        note = "Toggle Quake console (Ghostty)" if m.group(2) == "toggle_quick_terminal" else m.group(2)
+        add("windows", mods, "`" if key == "grave_accent" else key, m.group(2), note)
+
 print("OMARCHY ON MACOS  —  ⌥ = SUPER,  ⌘ = Hyprland ALT,  ⌃ = CTRL")
-print("AeroSpace binds the window manager, skhd binds everything that launches.")
+print("Spaceman binds the window manager, skhd binds everything that launches.")
 print("Health: omarchy-mac-doctor")
 for s in order:
     if not sections[s]:
@@ -111,10 +118,16 @@ MACOS DIVERGENCES (deliberate)
     so Alt+Tab is bound and the macOS app switcher is gone. ⌥Tab reaches other
     workspaces, ⌥Space reaches apps. Comment the cmd-tab lines in skhdrc to
     hand Cmd+Tab back.
-  ⌥P is accordion, not pseudo-tile. ⌥O floats but cannot pin.
-  ⌥⌃X is Mission Control; Omarchy's dictation toggle has no CLI on macOS.
+  Groups are Spaceman's Fullscreen Layout (⌥G), cycled with ⌥⌘Tab.
+  ⌥O floats the window and pins it on every workspace.
+  Spaceman's own extras: drag a tile onto another to swap it, drag an edge to
+    resize, three-finger swipe between workspaces, ⌥\\ scratchpad.
+  Mission Control is ⌥⌃⌘X and Night Shift ⌥⌃⌘N (Mac extras, unused upstream).
+  ⌥` is Ghostty's quick terminal, Omarchy's Quake console. ⌥U and ⌥⌃X bring
+    up T3 Code, where the agents run.
   PRINT is F13. Move any window with ⌃⌘+drag.
+  ⌥-drag / ⌥-right-drag are gone: drag tiles by their title bar instead.
 NOT REPRODUCIBLE ON MACOS
   window transparency (⌥⌫), single-window square aspect, webcam overlay,
-  laptop-display toggle, scroll-to-switch-workspace, true tabbed groups,
+  laptop-display toggle, pseudo-tiling (⌥P), true tabbed groups,
   Hyprland animations.""")

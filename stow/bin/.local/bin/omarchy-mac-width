@@ -1,15 +1,12 @@
 #!/bin/bash
 # SUPER+ALT+HOME saves the focused window width, SUPER+HOME restores it.
-# AeroSpace has no width memory, so the value is kept on disk.
+# Spaceman has no width memory, so the value is kept on disk.
 S="$HOME/.config/omarchy-mac/window-width"
-A=/opt/homebrew/bin/aerospace
 case "${1:-restore}" in
   save)
-    w=$("$A" list-windows --focused --format '%{window-width}' 2>/dev/null)
-    [ -n "$w" ] && { printf '%s' "$w" > "$S"; osascript -e "display notification \"${w}px\" with title \"Width saved\""; } ;;
+    w=$("$HOME/.local/bin/omarchy-mac-window" width 2>/dev/null)
+    [ -n "$w" ] && { mkdir -p "$(dirname "$S")"; printf '%s' "$w" > "$S"; osascript -e "display notification \"${w}pt\" with title \"Width saved\""; } ;;
   restore)
-    [ -r "$S" ] || { "$A" balance-sizes; exit 0; }
-    cur=$("$A" list-windows --focused --format '%{window-width}' 2>/dev/null)
-    tgt=$(cat "$S")
-    [ -n "$cur" ] && [ -n "$tgt" ] && "$A" resize width "$tgt" 2>/dev/null || "$A" balance-sizes ;;
+    if [ -r "$S" ]; then /opt/homebrew/bin/spaceman ctl resize width "$(cat "$S")"
+    else /opt/homebrew/bin/spaceman ctl balance; fi ;;
 esac

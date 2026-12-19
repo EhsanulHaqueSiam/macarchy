@@ -43,9 +43,9 @@ keybind = ctrl+cmd+shift+right=text:\x1b[1;8C
 keybind = ctrl+cmd+shift+up=text:\x1b[1;8A
 keybind = ctrl+cmd+shift+down=text:\x1b[1;8B
 
-# Quake-style drop-down terminal (needs Accessibility permission for the global bind)
-keybind = global:alt+s=toggle_quick_terminal
-# Ghostty starts hidden at login (macos-defaults.sh adds it) so ⌥S and ⌥Return are
+# Omarchy's Quake console (SUPER+`): a drop-down terminal. Needs Accessibility for the global bind.
+keybind = global:alt+grave_accent=toggle_quick_terminal
+# Ghostty starts hidden at login (macos-defaults.sh adds it) so ⌥` and ⌥Return are
 # ready at once: no window until one is asked for, and it stays running without one.
 initial-window = false
 quit-after-last-window-closed = false

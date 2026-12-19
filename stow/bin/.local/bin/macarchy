@@ -4,7 +4,9 @@
 set -uo pipefail
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
 REPO="${MACARCHY_REPO:-$HOME/macarchy}"
-PKGS="aerospace skhd sketchybar borders bin zsh autoraise ghostty"
+PKGS="spaceman skhd bin zsh ghostty"
+SM=/opt/homebrew/bin/spaceman
+CFG="$HOME/Library/Application Support/Spaceman/config.toml"
 
 usage(){ cat <<'USAGE'
 macarchy <command>
@@ -18,50 +20,84 @@ macarchy <command>
   where          print the repo path
 
   link | relink | unlink    GNU stow the configs into $HOME
-  reload         restart aerospace, skhd, sketchybar, borders, autoraise
-  colors         rebuild bar + border colours from the active Omarchy theme
+  reload         retile with Spaceman, restart skhd
   docs           capture screenshots + demo gif (must run ON the Mac, not over ssh)
 
-Ownership rule: ~/.aerospace.toml holds only native AeroSpace commands,
-~/.config/skhd/skhdrc holds anything that runs a program. A chord in both
-fires twice; `macarchy doctor` fails if they intersect.
+Ownership rule: Spaceman's config.toml holds only Spaceman commands,
+~/.config/skhd/skhdrc holds anything that runs a program. skhd takes a chord
+first, so one in both never reaches Spaceman; `macarchy doctor` fails if they
+intersect.
 USAGE
 }
 
-# Both configs, normalised to: tool <TAB> chord <TAB> action
+# Both configs as rows of {tool, chord, raw, action, desc, passthrough}. `chord` is one
+# canonical form for both tools, "ctrl+alt+shift+cmd+key" in that modifier
+# order with named symbol keys (minus, equal, grave, comma, period, slash,
+# semicolon, backslash, return, escape), so the doctor, parity and t3keys
+# compare chords without knowing either file's syntax. `passthrough` lists the
+# apps an skhd per-app block hands the chord to (`"app" ~`).
 dump_bindings(){
-  /usr/bin/python3 - "$HOME/.aerospace.toml" "$HOME/.config/skhd/skhdrc" "${1:-tsv}" <<'PYEOF'
-import json, re, sys
-aero, skhd, fmt = sys.argv[1], sys.argv[2], sys.argv[3]
+  /usr/bin/python3 - "$CFG" "$HOME/.config/skhd/skhdrc" "$HOME/.config/ghostty/config" "${1:-tsv}" <<'PYEOF'
+import json, os, re, sys
+cfg, skhd, ghostty, fmt = sys.argv[1:5]
+ORDER = ["ctrl", "alt", "shift", "cmd"]
+ALIAS = {"opt": "alt", "option": "alt", "command": "cmd", "control": "ctrl"}
+KEYS = {"-": "minus", "=": "equal", "`": "grave", ",": "comma", ".": "period", "/": "slash",
+        ";": "semicolon", "\\": "backslash", "enter": "return", "esc": "escape", "delete": "backspace",
+        "backtick": "grave", "grave_accent": "grave", "0x1b": "minus", "0x18": "equal", "0x32": "grave", "0x2b": "comma",
+        "0x2f": "period", "0x2c": "slash", "0x29": "semicolon", "0x2a": "backslash"}
+def canon(mods, key):
+    mods = {ALIAS.get(m, m) for m in mods}
+    key = key.strip().lower()
+    return "+".join([m for m in ORDER if m in mods] + [KEYS.get(key, key)])
 rows, table = [], None
-for line in open(aero):
+for line in open(cfg):
     s = line.strip()
     if s.startswith("[") and s.endswith("]"):
         table = s; continue
-    if table != "[mode.main.binding]":
+    if table == "[labs]" and re.match(r"^scratchpad\s*=\s*true", s):
+        # Spaceman's fixed Scratchpad chords, registered whatever [shortcuts] says.
+        for mods, desc in ((["alt"], "Scratchpad show/hide (Spaceman)"), (["alt", "shift"], "Scratchpad mark (Spaceman)")):
+            rows.append({"tool": "spaceman", "chord": canon(mods, "\\"), "raw": "+".join(mods) + "+\\",
+                         "action": "scratchpad", "desc": desc})
+    if table != "[shortcuts.bindings]":
         continue
-    m = re.match(r"^([a-z0-9-]+)\s*=\s*\[?'([^']*)'[^#]*(?:#\s*(.*))?$", s)  # 'cmd' or ['cmd', ...]: first cmd
+    m = re.match(r'^"([^"]+)"\s*=\s*"([^"]*)"\s*(?:#\s*(.*))?$', s)
     if m:
-        rows.append({"tool": "aerospace", "chord": m.group(1),
+        *mods, key = m.group(1).rsplit("+", 1)[0].split("+") + [m.group(1).rsplit("+", 1)[1] or "+"]
+        rows.append({"tool": "spaceman", "chord": canon(mods, key), "raw": m.group(1),
                      "action": m.group(2), "desc": (m.group(3) or "").strip()})
-block = None
+block, through = None, []
 for line in open(skhd):
     s = line.rstrip("\n")
     # Per-app blocks: `chord [` ... `* : cmd  # desc` ... `]`. Read the `*` line as the chord.
     if s.strip().endswith("["):
-        block = s.strip()[:-1].strip(); continue
+        block, through = s.strip()[:-1].strip(), []; continue
     if s.strip() == "]":
         block = None; continue
+    if block and s.strip().endswith("~"):
+        through.append(s.strip()[:-1].strip().strip('"')); continue
     if block and s.strip().startswith("*"):
         s = block + s.strip()[1:]
     if s.strip().startswith(("#", ".")) or ":" not in s:
         continue
     body, _, desc = s.partition("#")
     lhs, _, cmd = body.partition(":")
-    if not lhs.strip() or not cmd.strip():
+    lhs = lhs.strip()
+    if not lhs or not cmd.strip():
         continue
-    rows.append({"tool": "skhd", "chord": lhs.strip(),
-                 "action": cmd.strip(), "desc": desc.strip()})
+    mods, _, key = lhs.rpartition("-") if "-" in lhs else ("", "", lhs)
+    rows.append({"tool": "skhd", "chord": canon([x.strip() for x in mods.split("+") if x.strip()], key),
+                 "raw": lhs, "action": cmd.strip(), "desc": desc.strip(),
+                 "passthrough": list(through) if block else []})
+# Ghostty's global keybinds (the ⌥` quick terminal) fire app-wide like a hotkey.
+GHOSTTY_DESC = {"toggle_quick_terminal": "Toggle Quake console (Ghostty quick terminal)"}
+for line in open(ghostty) if os.path.exists(ghostty) else []:
+    m = re.match(r"^\s*keybind\s*=\s*global:([^=]+)=(\S+)", line)
+    if m:
+        *mods, key = m.group(1).split("+")
+        rows.append({"tool": "ghostty", "chord": canon(mods, key), "raw": m.group(1),
+                     "action": m.group(2), "desc": GHOSTTY_DESC.get(m.group(2), m.group(2))})
 if fmt == "json":
     print(json.dumps(rows, indent=2))
 else:
@@ -69,6 +105,26 @@ else:
         print("%s\t%s\t%s" % (r["tool"], r["chord"], r["desc"] or r["action"]))
 PYEOF
 }
+
+# --- Spaceman state, from `spaceman ctl debug` (window ids = CoreGraphics window numbers) ---
+dbg(){ "$SM" ctl debug 2>/dev/null; }
+# The workspace on the main display.
+cur_ws(){ "$SM" ctl status 2>/dev/null | jq -r '.active_workspaces[0] // empty'; }
+# Tiled / floating window ids on numbered workspace $1, hidden workspaces
+# included. `ctl debug` lists only what is on screen; workspace-state.json has
+# every workspace and is rewritten within ~250 ms of a change. `slots` holds
+# workspaces 1-10 in order, `floating` [window, workspace] pairs.
+STATE="$HOME/Library/Application Support/Spaceman/workspace-state.json"
+tiles(){ jq -r --argjson w "$1" '.slots[$w - 1][]?.binding.window_id // empty' "$STATE" 2>/dev/null; }
+floats(){ jq -r --argjson w "$1" '.floating[] | select(.[1] == $w) | .[0].window_id' "$STATE" 2>/dev/null; }
+focused(){ dbg | jq -r '.focused.window_id // empty'; }
+ws_empty(){ [ -z "$(tiles "$1")$(floats "$1")" ]; }
+# A chord as the keyboard sends it. Chords skhd does not bind pass through its
+# event tap to the system, where Spaceman's global hotkeys pick them up.
+key(){ skhd -k "$1"; sleep "${2:-0.5}"; }
+# Poll a condition for up to ~4 s: Spaceman applies commands on its worker, and
+# raising a window is asynchronous, so a fixed sleep is a race.
+settle(){ local _; for _ in $(seq 16); do eval "$1" && return 0; sleep 0.25; done; return 1; }
 
 # Real regression suite. Uses an empty workspace and restores what it touches.
 verify(){
@@ -81,9 +137,8 @@ verify(){
     || { echo "  FAIL  doctor (run: macarchy doctor)"; fail=$((fail+1)); }
 
   echo "configs:"
-  chk "aerospace parses" "$(aerospace reload-config 2>&1 | /usr/bin/grep -c ERROR)" "0"
-  chk "aerospace bindings registered" \
-      "$([ "$(aerospace config --get mode.main.binding --json | jq -r 'keys|length')" -gt 50 ] && echo many || echo few)" "many"
+  chk "spaceman config parses" "$("$SM" config-check "$CFG" 2>&1)" "configuration is valid"
+  chk "spaceman reports no error" "$("$SM" ctl status 2>/dev/null | jq -r '.last_error // empty')" ""
   # grep -c prints 0 AND exits 1 on no match, so `|| echo 0` would append a
   # second zero and this could never pass.
   local serr; serr=$(/usr/bin/grep -ci error "/tmp/skhd_$USER.err.log" 2>/dev/null); serr=${serr:-0}
@@ -99,26 +154,23 @@ verify(){
     /usr/bin/grep -oE 'open -n?a ("[^"]+"|[A-Za-z]+)' "$HOME/.config/skhd/skhdrc" |
     sed -E 's/^open -n?a //; s/"//g' | sort -u)
   while read -r a; do [ -x "$HOME/.local/bin/$a" ] || miss="$miss bin:$a"; done < <(
-    /usr/bin/grep -ohE '\.local/bin/[A-Za-z0-9-]+' "$HOME/.config/skhd/skhdrc" "$HOME/.aerospace.toml" | sed 's|.*/||' | sort -u)
+    /usr/bin/grep -ohE '\.local/bin/[A-Za-z0-9-]+' "$HOME/.config/skhd/skhdrc" | sed 's|.*/||' | sort -u)
   chk "every app and helper a binding calls exists" "${miss# }" ""
 
-  echo "bar:"
-  chk "sketchybar running" "$(pgrep -x sketchybar >/dev/null && echo y || echo n)" "y"
-  chk "bar visible" "$(sketchybar --query bar | jq -r .hidden)" "off"
-
   echo "window management:"
-  local start; start=$(aerospace list-workspaces --focused)
+  local start; start=$(cur_ws)
   for w in 3 5; do
-    aerospace trigger-binding "alt-$w" --mode main 2>/dev/null; sleep 0.9
-    chk "alt-$w switches + lights its pill" \
-        "$(aerospace list-workspaces --focused)/$(sketchybar --query "space.$w" | jq -rc '.label.value')" "$w/󱓻"
+    key "alt - $w" 0.9
+    chk "⌥$w switches to workspace $w" "$(cur_ws)" "$w"
   done
-  aerospace workspace "$start" >/dev/null 2>&1
+  key "alt + ctrl - tab" 0.9
+  chk "⌥⌃Tab goes back to the former workspace" "$(cur_ws)" "3"
+  "$SM" ctl switch "$start" >/dev/null 2>&1
 
   if [ "${1:-}" = "--windows" ]; then
     echo "live windows:"
     if [ "$(ioreg -n Root -d1 -a | plutil -extract IOConsoleUsers.0.CGSSessionScreenIsLocked raw -o - - 2>/dev/null)" = true ]; then
-      echo "  SKIP  screen is locked: AeroSpace cannot see windows until unlock"
+      echo "  SKIP  screen is locked: Spaceman cannot see windows until unlock"
     else
       verify_windows
       echo "live desktop:"
@@ -131,65 +183,96 @@ verify(){
   [ "$fail" -eq 0 ]
 }
 
-# Window frame "x y w h" by AeroSpace window id (= CoreGraphics window number).
+# Window frame "x y w h" by CoreGraphics window number (= Spaceman's window_id).
 # CoreGraphics works over ssh; the accessibility API returns no windows there.
 frame(){ osascript -l JavaScript -e 'ObjC.import("CoreGraphics");
   function run(a){ const l = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(8 /* kCGWindowListOptionIncludingWindow */, +a[0]));
     if (!l.count) return ""; const b = l.objectAtIndex(0).objectForKey("kCGWindowBounds");
     return ["X","Y","Width","Height"].map(k => Math.round(b.objectForKey(k).js)).join(" "); }' "$1"; }
 
-# `verify --windows`: drives the real bindings against three throwaway TextEdit
+# Every managed window id, on any workspace.
+all_ids(){ jq -r '(.slots[][]?.binding.window_id // empty), (.floating[][0].window_id)' "$STATE" 2>/dev/null; }
+
+# Open a TextEdit document on workspace $1 and print the new window's id.
+# Spaceman's state has no titles, so the new id is the one not seen before.
+# Spaceman remembers where an app's windows were and puts a relaunched app's
+# windows back there (switching the display to it), so pull TextEdit onto the
+# test workspace afterwards and show that workspace again.
+open_doc(){
+  local before id
+  before=" $(all_ids | tr '\n' ' ') "
+  open -a TextEdit "$2"
+  for _ in $(seq 20); do
+    for id in $(all_ids); do
+      case "$before" in *" $id "*) ;; *)
+        # Opening it may also switch the display to the remembered workspace.
+        "$SM" ctl move-app com.apple.TextEdit "$1" >/dev/null 2>&1
+        settle "tiles $1 | grep -qx $id || floats $1 | grep -qx $id"
+        "$SM" ctl switch-target "$1" --window "$id" >/dev/null 2>&1
+        settle "[ \"\$(cur_ws)\" = $1 ]"
+        echo "$id"; return 0 ;;
+      esac
+    done
+    sleep 0.25
+  done
+}
+
+# `verify --windows`: drives the real chords against three throwaway TextEdit
 # windows on an empty workspace, then puts everything back. Takes the screen for
 # ~20s. Uses verify's chk/pass/fail (bash locals are dynamically scoped).
 verify_windows(){
-  local start ws="" tgt="" dir ids w w0 f0 hs clip
-  start=$(aerospace list-workspaces --focused)
+  local start ws="" tgt="" dir a b c w0 f0 hs clip all
+  start=$(cur_ws)
   for w in 9 8 7 6; do
-    [ -n "$(aerospace list-windows --workspace $w)" ] && continue
+    ws_empty "$w" || continue
     if [ -z "$ws" ]; then ws=$w; else tgt=$w; break; fi
   done
   [ -z "$tgt" ] && { echo "  SKIP  needs two empty workspaces among 6-9"; return; }
-  bind(){ aerospace trigger-binding "$1" --mode main; sleep 0.4; }
-  fw(){ aerospace list-windows --focused --format '%{window-id}' 2>/dev/null; }
   changed(){ [ "$1" != "$2" ] && echo yes || echo "no ($1)"; }
+  frames(){ for w in $all; do frame "$w"; done; }
 
-  # Park the pointer on the bar: focus follows the mouse, so a pointer resting
-  # over the test windows hands focus to whichever one opens under it.
+  # Park the pointer on the menu bar: focus follows the mouse, so a pointer
+  # resting over the test windows hands focus to whichever one opens under it.
   mouse move 960 5
   dir=$(mktemp -d); printf 'macarchy-clip-test' > "$dir/a.txt"; printf b > "$dir/b.txt"; printf c > "$dir/c.txt"
-  aerospace workspace "$ws"
-  for f in a b c; do open -a TextEdit "$dir/$f.txt"; sleep 0.8; done
-  for _ in 1 2 3 4 5 6; do [ "$(aerospace list-windows --workspace "$ws" --count)" -ge 3 ] && break; sleep 0.5; done
-  ids=$(aerospace list-windows --workspace "$ws" --format '%{window-id}')
-  chk "3 new windows tile on $ws" "$(echo "$ids" | grep -c .)" "3"
-  # Dwindle: one full-height window beside two stacked halves.
-  hs=$(for w in $ids; do frame "$w" | cut -d' ' -f4; done | sort -n | tr '\n' ' ')
+  "$SM" ctl switch "$ws" >/dev/null
+  a=$(open_doc "$ws" "$dir/a.txt"); b=$(open_doc "$ws" "$dir/b.txt"); c=$(open_doc "$ws" "$dir/c.txt")
+  all="$a $b $c"
+  settle '[ "$(tiles "$ws" | grep -c .)" -ge 3 ]'
+  chk "3 new windows tile on $ws" "$(tiles "$ws" | grep -c .)" "3"
+  # Dwindle: one full-height window beside two stacked halves. The last split
+  # lands a moment after the third window appears, so wait for its frames.
+  hs(){ for w in $all; do frame "$w" | cut -d' ' -f4; done | sort -n | tr '\n' ' '; }
+  settle '[ "$(hs | awk "{print (\$1 == \$2)}")" = 1 ]'
+  hs=$(hs)
   chk "dwindle: one full-height, two stacked" \
       "$(echo $hs | awk '{print (NF==3 && $2-$1<=2 && $3>2*$1-30) ? "yes" : "no (" $0 ")"}')" "yes"
 
-  w0=$(fw); bind alt-left
-  chk "⌥← moves focus" "$(changed "$(fw)" "$w0")" "yes"
-  bind alt-right; chk "⌥→ moves it back" "$(fw)" "$w0"
-  f0=$(frame "$w0"); bind alt-shift-left
-  chk "⌥⇧← swaps the window" "$(changed "$(frame "$w0")" "$f0")" "yes"; bind alt-shift-right
-  # Every frame, not just w0's: flipping [a | b/c] to [a / b|c] leaves the
-  # bottom-right window exactly where it was.
-  f0=$(for w in $ids; do frame "$w"; done); bind alt-j
-  chk "⌥J flips the split" "$(changed "$(for w in $ids; do frame "$w"; done)" "$f0")" "yes"; bind alt-j
-  f0=$(frame "$w0"); bind alt-minus
-  chk "⌥- resizes" "$(changed "$(frame "$w0")" "$f0")" "yes"; bind alt-b
-  bind alt-t; chk "⌥T floats" "$(aerospace list-windows --focused --format '%{window-layout}')" "floating"
-  # AeroSpace refuses to resize a float; omarchy-mac-float picks it up.
-  f0=$(frame "$w0"); bind alt-equal
-  chk "⌥= resizes a floating window" "$(changed "$(frame "$w0")" "$f0")" "yes"; bind alt-t
-  bind alt-f; chk "⌥F fullscreens" "$(aerospace list-windows --focused --format '%{window-is-fullscreen}')" "true"; bind alt-f
-  bind "alt-shift-cmd-$tgt"
-  chk "⌥⇧⌘$tgt moves it silently" "$(aerospace list-windows --workspace "$tgt" --format '%{window-id}')/$(aerospace list-workspaces --focused)" "$w0/$ws"
-  aerospace move-node-to-workspace --window-id "$w0" "$ws"; aerospace focus --window-id "$w0"; sleep 0.3
-  bind alt-shift-backtick; chk "⌥⇧\` stashes it in the scratchpad" "$(aerospace list-windows --workspace S --format '%{window-id}')" "$w0"
-  bind alt-backtick; chk "⌥\` shows the scratchpad" "$(aerospace list-workspaces --focused)" "S"
-  bind alt-backtick; chk "⌥\` hides it again" "$(aerospace list-workspaces --focused)" "$ws"
-  aerospace move-node-to-workspace --window-id "$w0" "$ws"
+  w0=$(focused); key "alt - left"
+  chk "⌥← moves focus" "$(changed "$(focused)" "$w0")" "yes"
+  key "alt - right"; chk "⌥→ moves it back" "$(focused)" "$w0"
+  f0=$(frame "$w0"); key "alt + shift - left" 0.8
+  chk "⌥⇧← moves the window" "$(changed "$(frame "$w0")" "$f0")" "yes"; key "alt + shift - right" 0.8
+  f0=$(frames); key "alt - j" 0.8
+  chk "⌥J flips the split" "$(changed "$(frames)" "$f0")" "yes"; key "alt - j" 0.8
+  f0=$(frame "$w0"); key "alt - 0x1B" 0.8
+  chk "⌥- resizes" "$(changed "$(frame "$w0")" "$f0")" "yes"; key "alt - b"
+  key "alt - t" 0.8; chk "⌥T floats" "$(floats "$ws" | grep -cx "$w0")" "1"
+  key "alt - t" 0.8; chk "⌥T tiles it again" "$(tiles "$ws" | grep -cx "$w0")" "1"
+  key "alt - f" 0.8; chk "⌥F fills the screen (Fullscreen Layout)" "$(dbg | jq -r '.displays[0].fullscreen_layout')" "true"
+  key "alt - f" 0.8; chk "⌥F again leaves it" "$(dbg | jq -r '.displays[0].fullscreen_layout')" "false"
+  key "alt + shift + cmd - $tgt" 0.9
+  chk "⌥⇧⌘$tgt moves it silently" "$(tiles "$tgt" | tr '\n' ' ')/$(cur_ws)" "$w0 /$ws"
+  "$SM" ctl switch "$tgt" >/dev/null; sleep 0.6; key "alt + shift - $ws" 0.9
+  chk "⌥⇧$ws moves it and follows" "$(tiles "$ws" | grep -cx "$w0")/$(cur_ws)" "1/$ws"
+  key "alt + shift - 0x32" 0.9
+  chk "⌥⇧\` stashes it in the scratchpad" "$(tiles "$ws" | grep -c .)" "2"
+  # Spaceman parks hidden windows past the display's bottom-right corner.
+  shown(){ frame "$w0" | awk -v r="$(dbg | jq '.displays[0].frame | .x + .width')" '{print ($1 < r - 2) ? "shown" : "parked"}'; }
+  key "alt - 0x32" 0.9; chk "⌥\` shows the scratchpad" "$(shown)" "shown"
+  key "alt - 0x32" 0.9; chk "⌥\` hides it again" "$(shown)" "parked"
+  "$SM" ctl scratchpad toggle >/dev/null; sleep 0.6; key "alt + shift - 0x32" 0.9   # back out of the scratchpad
+  settle '[ "$(tiles "$ws" | grep -c .)" -ge 3 ]'
 
   # Universal copy through skhd's synthesized ⌘ chords. Skipped when the
   # clipboard holds anything but text, since it is overwritten and restored.
@@ -197,22 +280,24 @@ verify_windows(){
     echo "  SKIP  ⌥A ⌥C (clipboard holds non-text)"
   else
     clip=$(pbpaste)
-    aerospace focus --window-id "$(aerospace list-windows --workspace "$ws" --format '%{window-id}|%{window-title}' | grep a.txt | cut -d'|' -f1)"; sleep 0.4
-    skhd -k "alt - a"; sleep 0.2; skhd -k "alt - c"; sleep 0.4
+    "$SM" ctl switch-target "$ws" --window "$a" >/dev/null 2>&1; sleep 0.5
+    key "alt - a" 0.2; key "alt - c" 0.4
     chk "⌥A ⌥C copy the document" "$(pbpaste)" "macarchy-clip-test"
     printf %s "$clip" | pbcopy
   fi
 
-  for w in $(aerospace list-windows --workspace "$ws" --format '%{window-id}'); do
-    aerospace close --window-id "$w" --quit-if-last-window; sleep 0.3
-  done
-  rm -rf "$dir"; aerospace workspace "$start"
+  # ⌥W closes the focused window (omarchy-mac-window, through skhd's grant).
+  local n; n=$(tiles "$ws" | grep -c .); key "alt - w" 1
+  chk "⌥W closes the focused window" "$(tiles "$ws" | grep -c .)" "$((n - 1))"
+  for _ in 1 2 3; do key "alt - q" 0.6; [ -z "$(tiles "$ws")$(floats "$ws")" ] && break; done
+  chk "⌥Q closes the rest (TextEdit quits with its last window)" "$(tiles "$ws")$(floats "$ws")" ""
+  rm -rf "$dir"; "$SM" ctl switch "$start" >/dev/null 2>&1
 }
 
 # Synthesized pointer input; works over ssh because sshd holds Accessibility.
 #   mouse move X Y            mouse drag X1 Y1 X2 Y2 [right] [alt]
-# Drags carry per-event deltas: Easy Move+Resize moves windows by them, and a
-# drag without them silently does nothing.
+# Drags carry per-event deltas: drag tools move windows by them, and a drag
+# without them silently does nothing.
 mouse(){ osascript -l JavaScript - "$@" >/dev/null <<'JS'
 ObjC.import("CoreGraphics");
 function run(a) {
@@ -233,45 +318,32 @@ function run(a) {
 JS
 }
 
-# Stacking position of a window among everything on screen (0 = front), and how
-# many windows an app has on screen.
-zorder(){ osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); function run(a){
-  const l = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0));
-  for (let i = 0; i < l.count; i++) if (l.objectAtIndex(i).objectForKey("kCGWindowNumber").js == +a[0]) return i; return -1; }' "$1"; }
+# How many windows an app has on screen.
 onscreen(){ osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); function run(a){
   const l = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0)); let n = 0;
   for (let i = 0; i < l.count; i++) if (l.objectAtIndex(i).objectForKey("kCGWindowOwnerName").js == a[0]) n++; return n; }' "$1"; }
 
 # `verify --windows`, part two: what Omarchy gives out of the box beyond tiling.
-# Popups, floating windows, the mouse, focus, text keys, the clipboard and the
-# audio mixer, through real key presses and pointer moves on throwaway TextEdit
-# windows. The clipboard is restored; a non-text clipboard skips those checks.
+# Popups, floating windows, focus following the pointer, text keys, the
+# clipboard and the audio mixer, through real key presses and pointer moves on
+# throwaway TextEdit windows. The clipboard is restored; a non-text clipboard
+# skips those checks.
 verify_desktop(){
-  local start ws="" dir t u v w f0 clip cut typed x y wd ht
-  start=$(aerospace list-workspaces --focused)
-  for w in 9 8 7 6; do [ -z "$(aerospace list-windows --workspace $w)" ] && { ws=$w; break; }; done
+  local start ws="" dir t u v f0 clip cut x y wd ht
+  start=$(cur_ws)
+  for w in 9 8 7 6; do ws_empty "$w" && { ws=$w; break; }; done
   [ -z "$ws" ] && { echo "  SKIP  needs an empty workspace among 6-9"; return; }
-  fw(){ aerospace list-windows --focused --format '%{window-id}' 2>/dev/null; }
-  wid(){ aerospace list-windows --workspace "$ws" --format '%{window-id}|%{window-title}' | awk -F'|' -v t="$1" 'index($2, t) { print $1; exit }'; }
-  layout(){ aerospace list-windows --workspace "$ws" --format '%{window-id} %{window-layout}' | awk -v id="$1" '$1 == id { print $2 }'; }
-  key(){ skhd -k "$1"; sleep "${2:-0.3}"; }
   changed(){ [ "$1" != "$2" ] && echo yes || echo "no ($1)"; }
-  # Poll a condition for up to ~4 s: raising a window and System Events clicks
-  # are asynchronous, so a fixed sleep is a race.
-  settle(){ local i; for i in $(seq 16); do eval "$1" && return 0; sleep 0.25; done; return 1; }
-  # A known upstream bug: reported, never counted. XPASS means it got fixed.
-  known(){ if [ "$2" = "$3" ]; then echo "  XPASS $1 (fixed upstream? drop the known() check)"
-           else echo "  KNOWN $1  got[$2] want[$3]"; fi; }
 
   mouse move 960 5   # off the windows, see verify_windows
   dir=$(mktemp -d); printf 'hello world again' > "$dir/t.txt"; printf u > "$dir/u.txt"; printf v > "$dir/v.txt"
-  aerospace workspace "$ws"
-  open -a TextEdit "$dir/t.txt"; sleep 1; open -a TextEdit "$dir/u.txt"; sleep 1.2
-  t=$(wid t.txt); u=$(wid u.txt)
+  "$SM" ctl switch "$ws" >/dev/null
+  t=$(open_doc "$ws" "$dir/t.txt"); u=$(open_doc "$ws" "$dir/u.txt")
+  settle '[ "$(tiles "$ws" | grep -c .)" -ge 2 ]'
 
   # A popup floats over the tiles and moves neither.
   f0="$(frame "$t") $(frame "$u")"; key "cmd - 0x2B" 1.5   # ⌘, = TextEdit Settings
-  chk "a popup (Settings) opens floating" "$(layout "$(wid Settings)")" "floating"
+  chk "a popup (Settings) opens floating" "$(floats "$ws" | grep -c .)" "1"
   chk "the tiles under it keep their frames" "$(frame "$t") $(frame "$u")" "$f0"
   key "cmd - w" 0.6
 
@@ -280,13 +352,7 @@ verify_desktop(){
   else
     clip=$(pbpaste)
     doc(){ key "alt - a" 0.2; key "alt - c" 0.4; pbpaste; }   # the whole document, via ⌥A ⌥C
-    # After the popup closed, AeroSpace names t focused while macOS hands the
-    # keys back to u (the window that opened it). `aerospace focus t` is then a
-    # no-op, so the bar's title and the typing target disagree.
-    printf SENTINEL | pbcopy; typed=$(doc)
-    case "$typed" in hello*) typed=t.txt ;; u) typed=u.txt ;; *) typed=none ;; esac   # bash 3.2: no case inside $( )
-    known "after a popup closes, keys go where AeroSpace says" "$typed" "$(aerospace list-windows --focused --format '%{window-title}')"
-    aerospace focus --window-id "$u"; sleep 0.3; aerospace focus --window-id "$t"; sleep 0.4   # a real change re-syncs
+    "$SM" ctl switch-target "$ws" --window "$t" >/dev/null 2>&1; sleep 0.5
     key "cmd - down"; key "ctrl - backspace"
     chk "⌃⌫ deletes the word before" "$(doc)" "hello world "
     key "cmd - down"; key "ctrl - left"; key "ctrl - backspace"
@@ -299,55 +365,17 @@ verify_desktop(){
   fi
 
   # A floating window takes no tile: a new window splits the screen with t.
-  aerospace layout --window-id "$u" floating; sleep 0.4
-  open -a TextEdit "$dir/v.txt"; sleep 1.2; v=$(wid v.txt)
+  "$SM" ctl switch-target "$ws" --window "$u" >/dev/null 2>&1; sleep 0.4; key "alt - t" 0.8
+  v=$(open_doc "$ws" "$dir/v.txt"); sleep 0.6
   chk "a new window tiles beside t, ignoring the float" \
       "$(printf '%s %s\n' "$(frame "$t")" "$(frame "$v")" | awk '{ print ($3 == $7 && $3 < 1000) ? "yes" : "no (" $3 " vs " $7 ")" }')" "yes"
 
-  # ⌥-drag / ⌥-right-drag a floating window (omarchy-mac-mouse). The new tile v
-  # opened above u (macOS cannot keep floats on top), so bring u forward first.
-  aerospace focus --window-id "$u"; settle '[ "$(zorder "$u")" -lt "$(zorder "$v")" ]'
-  read -r x y wd ht <<<"$(frame "$u")"
-  # An app that was just activated can miss the first synthesized drag; a
-  # person simply drags again, so one retry, labelled, keeps the flake visible.
-  local how=""
-  mouse drag $((x + wd / 2)) $((y + 12)) 960 300 alt; sleep 0.6
-  if [ "$(frame "$u")" = "$x $y $wd $ht" ]; then
-    how=" (second try)"; sleep 0.5; mouse drag $((x + wd / 2)) $((y + 12)) 960 300 alt; sleep 0.6
-  fi
-  chk "⌥-drag moves a floating window$how" "$(changed "$(frame "$u")" "$x $y $wd $ht")" "yes"
-  read -r x y wd ht <<<"$(frame "$u")"
-  mouse drag $((x + wd - 15)) $((y + ht - 15)) $((x + wd + 85)) $((y + ht + 85)) right alt; sleep 0.6
-  chk "⌥-right-drag resizes it" "$(frame "$u" | awk '{ print $3 "x" $4 }')" "$((wd + 100))x$((ht + 100))"
-
-  # Focus follows the pointer without raising: the float stays on top.
-  aerospace focus --window-id "$u"; sleep 0.3
-  read -r x y wd ht <<<"$(frame "$v")"; mouse move $((x + wd - 60)) $((y + ht - 60)); sleep 1.2
-  chk "focus follows the pointer" "$(fw)" "$v"
-  chk "without raising it over the float" "$([ "$(zorder "$u")" -lt "$(zorder "$v")" ] && echo yes || echo no)" "yes"
-
-  # Tiles under the mouse, Hyprland style (omarchy-mac-mouse). u is closed first
-  # so the float cannot sit over a grab point; t and v are side by side. Grabs
-  # are in the top third: a Picture in Picture window floats over every
-  # workspace, usually in a bottom corner, and a ⌥-drag on it moves it instead.
-  aerospace close --window-id "$u"; sleep 0.5
-  side(){ printf '%s %s\n' "$(frame "$t")" "$(frame "$v")" | awk '{ print ($1 == $5) ? "unknown" : ($1 < $5) ? "left" : "right" }'; }
-  read -r x y wd ht <<<"$(frame "$t")"
-  mouse drag $((x + wd - 20)) $((y + ht / 3)) $((x + wd + 80)) $((y + ht / 3)) right alt; sleep 0.8
-  chk "⌥-right-drag on a tile moves its split" "$(frame "$t" | awk -v w="$wd" '{ d = $3 - w; print (d > 90 && d < 110) ? "yes" : "no (" d ")" }')" "yes"
-  # Drop points come from the whole layout: once t lifts, v widens to fill it.
-  local left right
-  read -r left right <<<"$(printf '%s %s\n' "$(frame "$t")" "$(frame "$v")" | awk '{ l = $1 < $5 ? $1 : $5; r = $1 + $3 > $5 + $7 ? $1 + $3 : $5 + $7; print l + (r - l) / 5, l + (r - l) * 4 / 5 }')"
-  read -r x y wd ht <<<"$(frame "$t")"
-  mouse drag $((x + wd / 2)) $((y + ht / 3)) "$right" $((y + ht / 3)) alt; sleep 1.2
-  chk "⌥-drag lifts a tile and drops it back into the layout" "$(layout "$t")" "h_tiles"
-  chk "on the side of the pointer (right)" "$(side)" "right"
-  read -r x y wd ht <<<"$(frame "$t")"
-  mouse drag $((x + wd / 2)) $((y + ht / 3)) "$left" $((y + ht / 3)) alt; sleep 1.2
-  chk "and back on the left" "$(side)" "left"
-  f0="$(frame "$t") $(frame "$v")"; read -r x y wd ht <<<"$(frame "$v")"
-  mouse drag $((x + wd / 2)) $((y + ht / 3)) $((x + wd / 2 + 2)) $((y + ht / 3 + 1)) alt; sleep 0.8
-  chk "a ⌥-click focuses a tile and moves nothing" "$(fw) $(frame "$t") $(frame "$v")" "$v $f0"
+  # Focus follows the pointer (Spaceman's Lab: after a ~150 ms rest on a tile).
+  "$SM" ctl switch-target "$ws" --window "$t" >/dev/null 2>&1; sleep 0.4
+  read -r x y wd ht <<<"$(frame "$v")"; mouse move $((x + wd - 60)) $((y + ht - 60)); sleep 0.4
+  mouse move $((x + wd - 62)) $((y + ht - 62))
+  chk "focus follows the pointer" "$(settle '[ "$(focused)" = "$v" ]' && echo "$v" || focused)" "$v"
+  mouse move 960 5
 
   # ⌥⌃A: Omarchy's audio panel is Vorssaint's mixer.
   if pgrep -xq Vorssaint; then
@@ -356,10 +384,11 @@ verify_desktop(){
     key "escape" 0.5
   fi
 
-  for w in $(aerospace list-windows --workspace "$ws" --format '%{window-id}'); do
-    aerospace close --window-id "$w" --quit-if-last-window; sleep 0.3
+  for _ in 1 2 3 4; do
+    [ -z "$(tiles "$ws")$(floats "$ws")" ] && break
+    "$SM" ctl switch "$ws" >/dev/null 2>&1; key "alt - q" 0.6
   done
-  rm -rf "$dir"; aerospace workspace "$start"
+  rm -rf "$dir"; "$SM" ctl switch "$start" >/dev/null 2>&1
 }
 
 case "${1:-help}" in
@@ -368,17 +397,15 @@ case "${1:-help}" in
   parity)   shift; omarchy-mac-parity "$@" ;;
   keys)     omarchy-mac-keys-gen ;;
   bindings) [ "${2:-}" = "--json" ] && dump_bindings json || dump_bindings tsv ;;
+  ws-empty) ws_empty "${2:?workspace}" ;;
   where)    echo "$REPO" ;;
   link)     (cd "$REPO" && stow $PKGS)    && echo "linked" ;;
   relink)   (cd "$REPO" && stow -R $PKGS) && echo "relinked" ;;
   unlink)   (cd "$REPO" && stow -D $PKGS) && echo "unlinked" ;;
-  colors)   omarchy-mac-colors ;;
   docs)     "$REPO/scripts/capture-docs.sh" ;;
-  reload)   aerospace reload-config || true
+  # Spaceman reloads config.toml on save by itself; retile applies it now.
+  reload)   "$SM" ctl retile || true
             skhd --restart-service || true
-            sketchybar --reload || true
-            brew services restart borders >/dev/null 2>&1 || true
-            omarchy-mac-autoraise restart || true
             echo "reloaded" ;;
   help|-h|--help) usage ;;
   *) echo "unknown command: $1" >&2; echo; usage; exit 2 ;;

@@ -44,8 +44,10 @@ rawset(o, "preinstalled_bindings_enabled", function() return true end)
 rawset(o, "cmd_present", function() return true end)
 rawset(hl, "config", config)
 -- The keyboard module answers as a plain US (non-JIS) layout: input.lua
--- iterates over its strings, which would never end on a stand-in.
-local keyboard = setmetatable({ selected = function() return {} end },
+-- iterates over its strings, which would never end on a stand-in, and
+-- key("SLASH") is the keysym itself, as it is on US.
+local keyboard = setmetatable({ selected = function() return {} end,
+                                key = function(keysym) return keysym end },
                               { __index = function() return function() return nil end end })
 local function sandbox()
   local env = {

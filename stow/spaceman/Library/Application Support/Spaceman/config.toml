@@ -1,0 +1,205 @@
+# ~/Library/Application Support/Spaceman/config.toml - Omarchy on macOS: the
+# WINDOW MANAGER half. Spaceman (anoma.ly/spaceman) reloads this file on save.
+#
+#   Option (⌥) = Omarchy SUPER.   Cmd (⌘) = Hyprland's ALT.   ctrl = CTRL.
+#
+# So Omarchy's SUPER+SHIFT+ALT+F is ⌥⇧⌘F here. Bindings port
+# ~/.local/share/omarchy/default/hypr/bindings/tiling.lua unless the trailing
+# comment says otherwise.
+#
+# OWNERSHIP - this file and ~/.config/skhd/skhdrc are strictly disjoint:
+#   Spaceman = its own commands only (`spaceman ctl` verbs, one per chord).
+#   skhd     = anything that runs a program, key synthesis, and window actions
+#              Spaceman has no verb for (close, native fullscreen, minimize,
+#              scratchpad), which call omarchy-mac-window or `spaceman ctl`.
+# Never bind the same chord in both; skhd's event tap would win and Spaceman
+# would never see it. `macarchy doctor` checks.
+#
+# The `# comment` after each binding is its description in ⌥K, and
+# `# --- name ---` lines are its sections (omarchy-mac-keys-gen parses this
+# file and skhdrc directly), so keep them short.
+#
+# Spaceman's own edits (Settings, `spaceman config set`) follow the stow
+# symlink and keep these comments. Validate with:
+#   spaceman config-check "$HOME/Library/Application Support/Spaceman/config.toml"
+
+version = 1
+
+[settings]
+# Hyprland's dwindle: each new window splits the focused tile along its longer side.
+layout = "dwindle"
+# The top bar is the macOS menu bar: Spaceman's item there shows each display's
+# workspace, and the HUD shows them all while switching.
+menu_bar_icon = "full"
+# The pointer follows focus only when focus changes display.
+mouse_follows_focus = "display"
+update_channel = "dev"
+
+# Hyprland gaps_in = 5 per edge -> 10 between windows; gaps_out = 10.
+# omarchy-mac-gaps toggles these through `spaceman config set`.
+[settings.gaps]
+inner = 10
+outer = 10
+
+[shortcuts]
+# Only the chords below: Spaceman's built-in ⌥H/J/K/L, ⌥/, ⌥⇧F ... would take
+# Omarchy chords (⌥J split, ⌥L layout, ⌥K keys, ⌥F fullscreen).
+defaults = false
+# ⌥-click on another app's window must not hide the current app.
+option_click_keep_visible = true
+
+[shortcuts.bindings]
+# --- windows ------------------------------------------------------------
+# ⌥W / ⌥Q / ⌃⌘⌫ close windows: Spaceman has no close verb, so they live in skhdrc.
+"alt+j" = "layout"                       # Toggle window split
+"alt+t" = "float"                        # Toggle window floating/tiling
+"alt+f" = "fullscreen"                   # Full screen (Fullscreen Layout)
+"alt+ctrl+f" = "fullscreen"              # Tiled full screen (Fullscreen Layout)
+"alt+o" = "pin"                          # Pop window out (float, pinned on every workspace)
+"alt+l" = "layout"                       # Toggle workspace layout (root split axis)
+"alt+cmd+l" = "layout"                   # Toggle workspace layout back
+
+"alt+left" = "focus left"                # Focus on left window
+"alt+right" = "focus right"              # Focus on right window
+# ⌥↑ (focus above) lives in skhdrc: T3 Code's composer uses ⌥↑ itself, and
+# only skhd can pass a chord through per app.
+"alt+down" = "focus down"                # Focus on below window
+
+"alt+shift+left" = "move-direction left"     # Swap window to the left
+"alt+shift+right" = "move-direction right"   # Swap window to the right
+"alt+shift+up" = "move-direction up"         # Swap window up
+"alt+shift+down" = "move-direction down"     # Swap window down
+
+# --- groups and mixed splits --------------------------------------------
+# Omarchy groups have no macOS analog. The closest is Spaceman's Fullscreen
+# Layout (every tile stacked, cycle with ⌥⌘Tab), and moving a tile onto a
+# neighbour nests it, which makes a mixed h/v split.
+"alt+g" = "fullscreen"                   # Toggle window grouping (stacked Fullscreen Layout)
+"alt+cmd+g" = "balance"                  # Move window out of group (balance the split)
+"alt+cmd+left" = "move-direction left"   # Stack with window to the left (nests the pair)
+"alt+cmd+right" = "move-direction right" # Stack with window to the right (nests the pair)
+"alt+cmd+up" = "move-direction up"       # Stack with window above (nests the pair)
+"alt+cmd+down" = "move-direction down"   # Stack with window below (nests the pair)
+"alt+cmd+tab" = "focus next"             # Next window in group
+"alt+shift+cmd+tab" = "focus prev"       # Previous window in group
+"alt+ctrl+left" = "focus prev"           # Move grouped window focus left
+"alt+ctrl+right" = "focus next"          # Move grouped window focus right
+
+# --- resize -------------------------------------------------------------
+# Spaceman resizes the focused tile 50pt at its own split; there is no
+# per-axis or per-step variant, so every Omarchy resize chord maps to shrink or
+# grow. The descriptions stay Omarchy's, which parity matches on.
+"alt+-" = "resize shrink"                # Expand window left
+"alt+=" = "resize grow"                  # Shrink window left
+"alt+shift+-" = "resize shrink"          # Shrink window up
+"alt+shift+=" = "resize grow"            # Expand window down
+"alt+cmd+-" = "resize shrink"            # Expand window left a little
+"alt+cmd+=" = "resize grow"              # Shrink window left a little
+"alt+shift+cmd+-" = "resize shrink"      # Shrink window up a little
+"alt+shift+cmd+=" = "resize grow"        # Expand window down a little
+"alt+ctrl+-" = "resize shrink"           # Expand window left a lot
+"alt+ctrl+=" = "resize grow"             # Shrink window left a lot
+"alt+ctrl+shift+-" = "resize shrink"     # Shrink window up a lot
+"alt+ctrl+shift+=" = "resize grow"       # Expand window down a lot
+"alt+b" = "balance"                      # Balance window sizes
+
+# --- workspaces ---------------------------------------------------------
+"alt+1" = "switch 1"                     # Switch to workspace 1
+"alt+2" = "switch 2"                     # Switch to workspace 2
+"alt+3" = "switch 3"                     # Switch to workspace 3
+"alt+4" = "switch 4"                     # Switch to workspace 4
+"alt+5" = "switch 5"                     # Switch to workspace 5
+"alt+6" = "switch 6"                     # Switch to workspace 6
+"alt+7" = "switch 7"                     # Switch to workspace 7
+"alt+8" = "switch 8"                     # Switch to workspace 8
+"alt+9" = "switch 9"                     # Switch to workspace 9
+"alt+0" = "switch 10"                    # Switch to workspace 10
+
+"alt+shift+1" = "move 1 --follow"        # Move window to workspace 1
+"alt+shift+2" = "move 2 --follow"        # Move window to workspace 2
+"alt+shift+3" = "move 3 --follow"        # Move window to workspace 3
+"alt+shift+4" = "move 4 --follow"        # Move window to workspace 4
+"alt+shift+5" = "move 5 --follow"        # Move window to workspace 5
+"alt+shift+6" = "move 6 --follow"        # Move window to workspace 6
+"alt+shift+7" = "move 7 --follow"        # Move window to workspace 7
+"alt+shift+8" = "move 8 --follow"        # Move window to workspace 8
+"alt+shift+9" = "move 9 --follow"        # Move window to workspace 9
+"alt+shift+0" = "move 10 --follow"       # Move window to workspace 10
+
+"alt+shift+cmd+1" = "move 1"             # Move window silently to workspace 1
+"alt+shift+cmd+2" = "move 2"             # Move window silently to workspace 2
+"alt+shift+cmd+3" = "move 3"             # Move window silently to workspace 3
+"alt+shift+cmd+4" = "move 4"             # Move window silently to workspace 4
+"alt+shift+cmd+5" = "move 5"             # Move window silently to workspace 5
+"alt+shift+cmd+6" = "move 6"             # Move window silently to workspace 6
+"alt+shift+cmd+7" = "move 7"             # Move window silently to workspace 7
+"alt+shift+cmd+8" = "move 8"             # Move window silently to workspace 8
+"alt+shift+cmd+9" = "move 9"             # Move window silently to workspace 9
+"alt+shift+cmd+0" = "move 10"            # Move window silently to workspace 10
+
+"alt+tab" = "switch next"                # Next workspace
+"alt+shift+tab" = "switch prev"          # Previous workspace
+"alt+ctrl+tab" = "back-and-forth"        # Former workspace
+
+"alt+shift+cmd+left" = "move-workspace prev"   # Move workspace to left monitor
+"alt+shift+cmd+right" = "move-workspace next"  # Move workspace to right monitor
+"alt+shift+cmd+up" = "move-workspace prev"     # Move workspace to up monitor
+"alt+shift+cmd+down" = "move-workspace next"   # Move workspace to down monitor
+
+# Spaceman moves a tile onto the next display when it is already at that edge.
+"alt+shift+ctrl+left" = "move-direction left"    # Move window to left monitor
+"alt+shift+ctrl+right" = "move-direction right"  # Move window to right monitor
+"alt+shift+ctrl+up" = "move-direction up"        # Move window to up monitor
+"alt+shift+ctrl+down" = "move-direction down"    # Move window to down monitor
+
+# Omarchy's CTRL+ALT+TAB is the same chord as former workspace (⌥⌃Tab), so the
+# monitor focus is ⌃⌘Tab. Spaceman has no focus-display verb; its focus moves
+# across displays past the edge, so ⌃⌘Tab steps right and ⌃⌘⇧Tab left.
+"ctrl+cmd+tab" = "focus right"           # Focus on next monitor
+"ctrl+shift+cmd+tab" = "focus left"      # Focus on previous monitor
+
+# --- meta ---------------------------------------------------------------
+# The config reloads itself on save; this forces an immediate retile.
+"alt+shift+r" = "retile"                 # Retile now
+
+# Labs are Spaceman's opt-in features.
+[labs]
+scratchpad = true            # ⌥S / ⌥⌘S in skhdrc (and Spaceman's own ⌥\ / ⌥⇧\)
+focus_follows_mouse = true   # Hyprland follow_mouse: focus the tile under a resting pointer
+focus_border = true          # Hyprland's active border: a ring around the focused window
+
+# Omarchy's float rules. First match wins. Spaceman already floats System
+# Settings, Calculator, Digital Color Meter, dialogs and non-resizable windows,
+# and leaves Picture in Picture alone (always-on-top windows are never managed).
+[[rules]]
+bundle_id = "com.apple.ActivityMonitor"
+action = "float"
+
+[[rules]]
+bundle_id = "com.apple.iphonesimulator"
+action = "float"
+
+[[rules]]
+bundle_id = "com.apple.ScreenSharing"
+action = "float"
+
+[[rules]]
+bundle_id = "com.apple.screenshot.launcher"
+action = "float"
+
+[[rules]]
+bundle_id = "com.abueammar.tinycast"
+action = "float"
+
+[[rules]]
+bundle_id = "com.localsend.localsend_app"
+action = "float"
+
+[[rules]]
+title_contains = "qemu"
+action = "float"
+
+# brew's mpv is a bare binary with no bundle id; its title ends in "- mpv".
+[[rules]]
+title_contains = " - mpv"
+action = "float"

@@ -2,10 +2,13 @@
 #
 #   alt (⌥) = Omarchy SUPER.   cmd (⌘) = Hyprland's ALT.   ctrl = CTRL.
 #
-# OWNERSHIP - this file and ~/.aerospace.toml are strictly disjoint:
-#   AeroSpace  = native window/workspace commands (no process spawn).
-#   skhd       = anything that runs a program, plus key synthesis (⌥C/⌥V/⌥X/⌥A).
-# Never bind a chord in both or it fires twice. `omarchy-mac-doctor` checks this.
+# OWNERSHIP - this file and Spaceman's config.toml
+# (~/Library/Application Support/Spaceman/config.toml) are strictly disjoint:
+#   Spaceman = its own window/workspace commands.
+#   skhd     = anything that runs a program, key synthesis (⌥C/⌥V/⌥X/⌥A), and
+#              window actions Spaceman has no chord verb for.
+# Never bind a chord in both: skhd's event tap takes it first and Spaceman never
+# sees it. `omarchy-mac-doctor` checks this.
 #
 # Ported 1:1 from ~/.local/share/omarchy/default/hypr/bindings/{applications,
 # clipboard,utilities,media}.lua unless the trailing comment says otherwise.
@@ -14,6 +17,19 @@
 # skhd hot-reloads this file on save (no .shell directive in 0.3.9).
 # Symbol keys use raw macOS keycodes:
 #   0x2B = comma   0x2F = period   0x2C = slash
+
+# --- windows (Spaceman has no verb for these) -----------------------------
+# omarchy-mac-window presses the window's own buttons through Accessibility,
+# which it gets from skhd's grant.
+alt - w : ~/.local/bin/omarchy-mac-window close  # Close window
+alt - q : ~/.local/bin/omarchy-mac-window quit  # Close window (quits app if last)
+ctrl + cmd - backspace : ~/.local/bin/omarchy-mac-window close-others  # Close all windows (CTRL+ALT+DELETE)
+alt + cmd - f : ~/.local/bin/omarchy-mac-window fullscreen  # Full width (macOS native fullscreen)
+alt - m : ~/.local/bin/omarchy-mac-window minimize  # Minimize window (macOS)
+# Spaceman's Scratchpad Lab (its own chords ⌥\ / ⌥⇧\ do the same). Omarchy's
+# Quake console, ⌥`, is Ghostty's quick terminal: a global keybind in Ghostty's config.
+alt - s : /opt/homebrew/bin/spaceman ctl scratchpad toggle  # Toggle scratchpad
+alt + cmd - s : /opt/homebrew/bin/spaceman ctl scratchpad mark  # Move window to scratchpad
 
 # --- clipboard ----------------------------------------------------------
 # Omarchy's universal copy/paste/cut. `skhd -k` synthesizes the chord through
@@ -38,15 +54,17 @@ alt + cmd - return [
   * : ~/.local/bin/omarchy-mac-tmux  # Tmux
 ]
 alt + ctrl - return : ~/.local/bin/omarchy-mac-run herdr  # Herdr
-alt + shift - return : /usr/bin/open -a Zen  # Browser
-alt + shift - b : /usr/bin/open -a Zen  # Browser
-alt + shift + cmd - b : /usr/bin/open -na Zen --args --private-window  # Browser (private)
+alt + shift - return : ~/.local/bin/omarchy-mac-browser  # Browser
+alt + shift - b : ~/.local/bin/omarchy-mac-browser  # Browser
+alt + shift + cmd - b : ~/.local/bin/omarchy-mac-browser --private  # Browser (private)
 alt + shift - f : /usr/bin/open ~  # File manager
 alt + shift + cmd - f : /usr/bin/open .  # File manager (cwd)
 alt + shift - n : ~/.local/bin/omarchy-mac-run nvim  # Editor
 alt + shift - m : /usr/bin/open -a Music  # Music
 alt + shift + cmd - m : ~/.local/bin/omarchy-mac-run "command -v cliamp >/dev/null && cliamp || open -a Music"  # Music TUI
 alt + shift - d : ~/.local/bin/omarchy-mac-run lazydocker  # Docker
+alt + shift - q : /usr/bin/open -a Calculator  # Calculator
+alt + shift - t : ~/.local/bin/omarchy-mac-run btop  # Activity
 alt + shift - g : /usr/bin/open -a Signal  # Signal
 alt + shift - w : ~/.local/bin/omarchy-mac-note  # Omawrite (daily note)
 alt + shift - 0x2C : /usr/bin/open -a Passwords  # Passwords
@@ -81,7 +99,6 @@ alt + ctrl - c : ~/.local/bin/omarchy-mac-capture  # Capture menu
 alt + ctrl - o : /usr/bin/open x-apple.systempreferences:com.apple.ControlCenter-Settings.extension  # Toggle menu
 alt + ctrl - h : /usr/bin/open -a "System Information"  # Hardware menu
 alt + ctrl - e : ~/.local/bin/omarchy-mac-emoji  # Emojis
-alt + ctrl - q : /usr/bin/open -a Calculator  # Calculator
 alt + ctrl - s : /usr/bin/open -a AirDrop  # Share (AirDrop)
 
 # --- panels -------------------------------------------------------------
@@ -89,12 +106,14 @@ alt + ctrl - s : /usr/bin/open -a AirDrop  # Share (AirDrop)
 # item (hidden behind the bar, so click it through System Events). Sound settings without it.
 alt + ctrl - a : /usr/bin/osascript -e 'tell application "System Events" to click menu bar item 1 of menu bar 2 of process "Vorssaint"' >/dev/null 2>&1 || /usr/bin/open x-apple.systempreferences:com.apple.Sound-Settings.extension  # Audio mixer
 alt + ctrl - b : /usr/bin/open x-apple.systempreferences:com.apple.BluetoothSettings  # Bluetooth
-alt + ctrl - w : /usr/bin/open x-apple.systempreferences:com.apple.Network-Settings.extension  # Network
+alt + ctrl - n : /usr/bin/open x-apple.systempreferences:com.apple.Network-Settings.extension  # Network
 alt + ctrl - d : /usr/bin/open x-apple.systempreferences:com.apple.Displays-Settings.extension  # Display
 alt + ctrl + cmd - d : /usr/bin/open -a Calendar  # Calendar
 alt + ctrl + cmd - e : /usr/bin/open -a Clock  # World clock
 alt + ctrl - p : ~/.local/bin/omarchy-mac-session  # Power
-alt + ctrl - t : ~/.local/bin/omarchy-mac-run btop  # Activity
+# Omarchy's agents panel and agent workspace: T3 Code, where the agents run.
+alt + ctrl - x : ~/.local/bin/omarchy-mac-agents  # Agents (T3 Code)
+alt - u : ~/.local/bin/omarchy-mac-agents toggle  # Toggle agent workspace (show/hide T3 Code)
 
 # --- bar panels ---------------------------------------------------------
 # Omarchy's SUPER+CTRL+<n> counts the panels in the bar's right section, left
@@ -106,20 +125,22 @@ alt + ctrl - 4 : /usr/bin/open x-apple.systempreferences:com.apple.Displays-Sett
 alt + ctrl - 5 : ~/.local/bin/omarchy-mac-session  # Bar panel 5 (power)
 
 # --- notifications ------------------------------------------------------
-alt - 0x2B : ~/.local/bin/omarchy-mac-notify dismiss  # Dismiss last notification
+alt - 0x2B : ~/.local/bin/omarchy-mac-notify invoke  # Invoke last notification (dismisses it)
 alt + shift - 0x2B : ~/.local/bin/omarchy-mac-notify all  # Dismiss all notifications
-alt + ctrl - 0x2B : ~/.local/bin/omarchy-mac-dnd  # Toggle silencing notifications
-alt + cmd - 0x2B : ~/.local/bin/omarchy-mac-notify invoke  # Invoke last notification
-alt + shift + cmd - 0x2B : ~/.local/bin/omarchy-mac-notify history  # Notification history
+alt + ctrl - 0x2B : ~/.local/bin/omarchy-mac-notify history  # Control notifications with the keyboard (Notification Center)
+alt + cmd - 0x2B : ~/.local/bin/omarchy-mac-notify dismiss  # Dismiss last notification
+alt + shift + cmd - 0x2B : ~/.local/bin/omarchy-mac-notify history  # Open notification history
+alt + ctrl + cmd - 0x2B : ~/.local/bin/omarchy-mac-dnd  # Toggle silencing notifications
 
 # --- toggles ------------------------------------------------------------
-alt + shift - space : ~/.config/sketchybar/plugins/bar-toggle.sh  # Toggle top bar
+alt + shift - space : ~/.local/bin/omarchy-mac-bar  # Toggle top bar (macOS menu bar)
 alt + shift - backspace : ~/.local/bin/omarchy-mac-gaps  # Toggle window gaps
 alt + ctrl + cmd - f : ~/.local/bin/omarchy-mac-fullscreen-desktop  # Toggle full screen desktop
 alt + ctrl - space : ~/.local/bin/omarchy-mac-bg  # Background switcher
+alt + ctrl - w : ~/.local/bin/omarchy-mac-bg  # Background switcher
 alt + shift + ctrl - space : ~/.local/bin/omarchy-mac-theme  # Theme menu
-alt + ctrl - i : ~/.local/bin/omarchy-mac-idle; /opt/homebrew/bin/sketchybar --trigger indicators_refresh  # Toggle locking on idle
-alt + ctrl - n : ~/.local/bin/omarchy-mac-nightlight; /opt/homebrew/bin/sketchybar --trigger indicators_refresh  # Toggle nightlight
+alt + ctrl - t : ~/.local/bin/omarchy-mac-theme  # Theme menu
+alt + ctrl - i : ~/.local/bin/omarchy-mac-idle  # Toggle locking on idle
 alt + ctrl - l : ~/.local/bin/omarchy-mac-lock  # Lock system
 alt - home : ~/.local/bin/omarchy-mac-width restore  # Restore window width
 alt + cmd - home : ~/.local/bin/omarchy-mac-width save  # Save window width
@@ -141,6 +162,7 @@ alt + ctrl + cmd - w : ~/.local/bin/omarchy-mac-info weather  # Toggle weather
 f13 : ~/.local/bin/omarchy-mac-screenshot  # Screenshot
 alt + ctrl + cmd - c : ~/.local/bin/omarchy-mac-screenshot  # Screenshot (keyboards without PrtSc)
 cmd - f13 : /usr/bin/open -a Screenshot  # Screenrecording
+alt + shift + ctrl + cmd - c : /usr/bin/open -a Screenshot  # Screenrecording with no audio
 alt - f13 : /usr/bin/open -a "Digital Color Meter"  # Color picker
 alt + ctrl - f13 : ~/.local/bin/omarchy-mac-ocr  # Extract text (OCR) from screenshot
 
@@ -148,11 +170,12 @@ alt + ctrl - f13 : ~/.local/bin/omarchy-mac-ocr  # Extract text (OCR) from scree
 shift - mute : /opt/homebrew/bin/SwitchAudioSource -n  # Switch audio output
 
 # --- macOS extras (no Omarchy equivalent) -------------------------------
-# The macOS menu bar is hidden for the bar, so this is how you reach an app's
-# File/Edit/View menus from the keyboard: omarchy-mac-menu-bar lists every menu of
-# the focused app. macOS's own Help-menu search (⌘⇧/) also still works.
+# An app's File/Edit/View menus from the keyboard, even while ⌥⇧Space hides the
+# menu bar: omarchy-mac-menu-bar lists every menu of the focused app. macOS's own
+# Help-menu search (⌘⇧/) also still works.
 alt + cmd - m : ~/.local/bin/omarchy-mac-menu-bar  # App menu bar (File/Edit/View...)
-alt + ctrl - x : ~/.local/bin/omarchy-mac-mission-control  # Mission Control
+alt + ctrl + cmd - x : ~/.local/bin/omarchy-mac-mission-control  # Mission Control
+alt + ctrl + cmd - n : ~/.local/bin/omarchy-mac-nightlight  # Toggle nightlight (Night Shift)
 alt + ctrl + cmd - s : /usr/bin/open -a "Screen Sharing"  # Screen Sharing
 alt + shift + ctrl - o : /opt/homebrew/bin/SwitchAudioSource -n  # Next audio output
 alt + shift + cmd - 0x2C : /usr/bin/open x-apple.systempreferences:com.apple.Keyboard-Settings.extension  # Keyboard settings
@@ -167,32 +190,18 @@ alt + shift + cmd - 0x2C : /usr/bin/open x-apple.systempreferences:com.apple.Key
 # Omarchy cycles WINDOWS with ALT+TAB. With the Win=SUPER swap in place the
 # physical Alt key sends Cmd, so binding cmd-tab puts window cycling exactly
 # where Omarchy has it. skhd's event tap sits ahead of the system, so this
-# genuinely takes Cmd+Tab away from the macOS app switcher - verified: focus
-# cycled 602 -> 594 -> 602 across two windows. Reach other workspaces with
-# ⌥Tab / ⌥1-0, and apps with ⌥Space, the way Omarchy does.
+# genuinely takes Cmd+Tab away from the macOS app switcher. Reach other
+# workspaces with ⌥Tab / ⌥1-0, and apps with ⌥Space, the way Omarchy does.
 # Comment both lines out to hand Cmd+Tab back to macOS.
-cmd - tab : /opt/homebrew/bin/aerospace focus --boundaries-action wrap-around-the-workspace dfs-next
-cmd + shift - tab : /opt/homebrew/bin/aerospace focus --boundaries-action wrap-around-the-workspace dfs-prev
+cmd - tab : /opt/homebrew/bin/spaceman ctl focus next  # Next window
+cmd + shift - tab : /opt/homebrew/bin/spaceman ctl focus prev  # Previous window
 
 # --- focus above, except inside T3 Code -----------------------------------
-# Omarchy's SUPER+ALT+3/4 (group window 3/4), normally AeroSpace bindings. T3
-# Code's usage page switches month/quarter with ⌥⌘3/⌥⌘4, so there they pass through.
-alt + cmd - 3 [
-  "t3 code (nightly)" ~
-  "t3 code" ~
-  * : /opt/homebrew/bin/aerospace focus --dfs-index 2  # Switch to group window 3
-]
-alt + cmd - 4 [
-  "t3 code (nightly)" ~
-  "t3 code" ~
-  * : /opt/homebrew/bin/aerospace focus --dfs-index 3  # Switch to group window 4
-]
-
-# Omarchy's SUPER+UP, normally an AeroSpace binding. T3 Code's composer edits the
+# Omarchy's SUPER+UP, normally a Spaceman binding. T3 Code's composer edits the
 # queued message with ⌥↑ (its default), so inside T3 the chord passes through and
-# focus-above is the mouse's job there; everywhere else it is AeroSpace's focus.
+# focus-above is the mouse's job there; everywhere else it is Spaceman's focus.
 alt - up [
   "t3 code (nightly)" ~
   "t3 code" ~
-  * : /opt/homebrew/bin/aerospace focus --boundaries-action wrap-around-the-workspace up  # Focus on above window
+  * : /opt/homebrew/bin/spaceman ctl focus up  # Focus on above window
 ]

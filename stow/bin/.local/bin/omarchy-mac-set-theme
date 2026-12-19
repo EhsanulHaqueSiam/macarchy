@@ -1,6 +1,6 @@
 # the config is a stow symlink, so sed -i needs the real file behind it
 sed -i '' 's/^theme = .*/theme = omarchy/' "$(readlink -f "$HOME/.config/ghostty/config")" 2>/dev/null || true#!/bin/bash
-# Apply one Omarchy theme across Ghostty, btop, borders, SketchyBar and the wallpaper.
+# Apply one Omarchy theme across Ghostty, btop and the wallpaper.
 set -e
 name="$1"; T="$HOME/.local/share/omarchy/themes/$name"
 [ -d "$T" ] || { echo "no such theme: $name" >&2; exit 1; }
@@ -20,5 +20,4 @@ done
 first=$(ls "$D"/*.png 2>/dev/null | head -1)
 [ -n "$first" ] && osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$first\""
 echo 0 > "$HOME/.config/omarchy-mac/bg.index"
-"$HOME/.local/bin/omarchy-mac-colors"
 osascript -e "display notification \"$name\" with title \"Theme applied\""

@@ -4,7 +4,35 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
 ok(){ printf '  ok      %s\n' "$1"; }; bad(){ printf '  MISSING %s\n' "$1"; FAIL=1; }
 FAIL=0
 
-aerospace list-workspaces --focused >/dev/null 2>&1 && ok "aerospace responds" || bad "aerospace (grant Accessibility, then: open -a AeroSpace)"
+SM=/opt/homebrew/bin/spaceman
+CFG="$HOME/Library/Application Support/Spaceman/config.toml"
+# brew's bare `spaceman` cask is a different app (a Spaces menu bar indicator)
+# installed to the same path, so check the bundle, not the path.
+if [ "$(defaults read /Applications/Spaceman.app/Contents/Info CFBundleIdentifier 2>/dev/null)" != anomaly.spaceman ]; then
+  bad "spaceman (brew install --cask anomalyco/tap/spaceman; never bare 'spaceman')"
+else
+  mode=$("$SM" ctl status 2>/dev/null | jq -r .mode 2>/dev/null)
+  case "$mode" in
+    automatic) ok "spaceman tiling" ;;
+    paused*)   bad "spaceman is paused (spaceman ctl resume, or Resume Tiling in its menu)" ;;
+    "")        bad "spaceman not running (open -a Spaceman; grant it Accessibility, macOS 27.2 calls it Device Control and Data Access)" ;;
+    *)         bad "spaceman mode $mode (finish its setup tour: Arrange & start or Skip)" ;;
+  esac
+fi
+[ "$(readlink "$CFG")" != "" ] && ok "spaceman config is the macarchy one (stow link)" || bad "spaceman config is not linked from the repo (macarchy relink)"
+"$SM" config-check "$CFG" >/dev/null 2>&1 && ok "spaceman config valid" || bad "spaceman config invalid: spaceman config-check \"$CFG\""
+# Spaceman's Settings › Shortcuts (Reset to defaults, the modifier picker)
+# rewrites [shortcuts] through the stow link and drops every Omarchy chord.
+nsm=$(sed -n '/^\[shortcuts\.bindings\]/,/^\[/p' "$CFG" | /usr/bin/grep -c '^"')
+if /usr/bin/grep -q '^defaults = false' "$CFG" && [ "${nsm:-0}" -ge 60 ]; then
+  ok "spaceman has the Omarchy chords ($nsm)"
+else
+  bad "spaceman lost the Omarchy chords (Settings › Shortcuts rewrote them): git -C ~/macarchy checkout -- stow/spaceman"
+fi
+# Two window managers move the same windows against each other.
+for wm in AeroSpace yabai Amethyst Rectangle; do
+  pgrep -xq "$wm" && bad "$wm is running beside Spaceman (quit it)"
+done
 # skhd aborts at start while anything holds secure input (the login window,
 # a locked screen), so restarting it over ssh with nobody signed in kills it
 # until unlock. launchd retries every ~10s, so it heals on its own.
@@ -12,127 +40,55 @@ if pgrep -x skhd >/dev/null; then ok "skhd running"
 elif tail -1 "/tmp/skhd_$USER.err.log" 2>/dev/null | /usr/bin/grep -q "secure keyboard entry"; then
   bad "skhd (waiting: screen is locked or at the login window; it starts on unlock)"
 else bad "skhd (grant Input Monitoring, then: skhd --restart-service)"; fi
-pgrep -x sketchybar >/dev/null && ok "sketchybar running" || bad "sketchybar (brew services restart sketchybar)"
-# The bar can be legitimately hidden (⌥⇧Space), and sketchybarrc replays that
-# state on every reload - so a stale state file keeps re-hiding it and looks
-# like the bar is broken. Report it rather than fail on it.
-if [ "$(sketchybar --query bar 2>/dev/null | jq -r .hidden)" = "on" ]; then
-  printf '  note    bar is HIDDEN (⌥⇧Space toggles; state at ~/.local/state/sketchybar/hidden)\n'
-else
-  ok "bar visible"
-fi
-
-pgrep -x borders >/dev/null && ok "borders running" || bad "borders (grant Accessibility, then: brew services restart borders)"
-# AutoRaise without Accessibility keeps running and does nothing, so pgrep alone
-# looks healthy; it logs the failure under its pid at start. It must be the
-# signed copy omarchy-mac-autoraise runs: brew's own binary loses the grant on
-# every upgrade. A build without focus-first reads delay=0 as "do nothing".
-ar=$(pgrep -x AutoRaise)
-if ! /usr/bin/grep -q -- --with-dexperimental_focus_first /opt/homebrew/opt/autoraise/INSTALL_RECEIPT.json 2>/dev/null; then
-  bad "autoraise built without focus-first, so focus follows mouse is off (./install.sh rebuilds it)"
-elif [ -z "$ar" ]; then bad "autoraise not running (omarchy-mac-autoraise restart)"
-elif [ "$(ps -o comm= -p "$ar")" != "$HOME/.local/libexec/macarchy/AutoRaise" ]; then
-  bad "autoraise runs brew's binary, which loses Accessibility on every upgrade (omarchy-mac-autoraise)"
-elif /usr/bin/grep -q "AutoRaise\[$ar:.*permission is not working" "$HOME/Library/Logs/AutoRaise.log" 2>/dev/null; then
-  bad "autoraise has no Accessibility: switch AutoRaise on in Privacy & Security > Accessibility (remove any stale AutoRaise row with - first), then omarchy-mac-autoraise restart"
-else ok "autoraise running (signed copy, survives brew upgrades)"; fi
-if [ ! -x "$HOME/.local/bin/omarchy-mac-mouse" ]; then bad "mouse helper not built (make mouse)"
-elif ! pgrep -xq omarchy-mac-mouse; then bad "mouse helper not running (AeroSpace starts it: restart AeroSpace)"
-else ok "mouse helper running (⌥-drag lifts and drops tiles, ⌥-right-drag resizes)"; fi
-# It swallows the same ⌥-drags and AeroSpace then snaps tiles back mid-drag.
-pgrep -fq 'Easy Move\+Resize.app' && bad "easy move+resize running: it fights omarchy-mac-mouse (pkill -f 'Easy Move+Resize.app')"
-# Vorssaint updates can turn features back on; its window ones fight AeroSpace.
+# It swallows ⌥-drags and fights Spaceman's own tile dragging.
+pgrep -fq 'Easy Move\+Resize.app' && bad "easy move+resize running: it fights Spaceman's drags (pkill -f 'Easy Move+Resize.app')"
+# Vorssaint updates can turn features back on; its window ones fight Spaceman.
 if [ -d /Applications/Vorssaint.app ]; then
   on=$(for f in switcher windowLayout windowMaximizer focusFollowsMouse superKey notch dockClick dockPreview autoQuit spacesOrder; do
          [ "$(defaults read com.vorssaint.utils "featureAvailable.$f" 2>/dev/null)" = 0 ] || printf '%s ' "$f"; done)
   [ -z "$on" ] && ok "vorssaint: window features off (mixer only)" \
-    || bad "vorssaint features that fight AeroSpace are on: ${on% } (switch them off in its Features hub)"
+    || bad "vorssaint features that fight Spaceman are on: ${on% } (switch them off in its Features hub)"
 fi
-[ -x "$HOME/.local/bin/omarchy-mac-float" ] && ok "float helper built (⌥-/⌥= on floating windows)" || bad "float helper (make float)"
-[ -x "$HOME/.local/bin/omarchy-mac-retile" ] && ok "retile helper built (Notes, Maps, Music, TV tile)" || bad "retile helper (make retile)"
-
-# JankyBorders execs bordersrc when started with no arguments, so a bordersrc
-# that never calls `borders` leaves it silently running on stock defaults -
-# no theme colours, no 2px square border. That is exactly how it was found.
-/usr/bin/grep -q 'borders "\${options\[@\]}"\|^borders ' "$HOME/.config/borders/bordersrc" 2>/dev/null \
-  && ok "bordersrc invokes borders" \
-  || bad "bordersrc never calls borders, so it runs on defaults: omarchy-mac-colors"
-
-# `inherit-env-vars = false` means callbacks get ONLY [exec.env-vars]. Without
-# USER, `sketchybar --trigger` aborts with "'env USER' not set!" and the bar
-# stops repainting on any workspace switch that has no focus change to ride on
-# (i.e. switching to an EMPTY workspace). aerospace shows this list for free.
-aerospace list-exec-env-vars 2>/dev/null | /usr/bin/grep -q '^USER=' \
-  && ok "callbacks get USER (sketchybar triggers fire)" \
-  || bad "USER missing from [exec.env-vars]: bar will freeze on empty-workspace switches"
-
-err=$(aerospace reload-config 2>&1 | /usr/bin/grep -c ERROR)
-[ "$err" = "0" ] && ok "aerospace config clean" || bad "aerospace config has $err error(s): aerospace reload-config"
+[ -x "$HOME/.local/bin/omarchy-mac-window" ] && ok "window helper built (⌥W, ⌥Q, ⌥⌘F, ⌥M)" || bad "window helper (make window)"
 
 # grep -c prints 0 AND exits 1 when there is no match, so `|| echo 0` would
 # append a second zero and the test below would never pass.
 serr=$(/usr/bin/grep -ci 'error' "/tmp/skhd_$USER.err.log" 2>/dev/null); serr=${serr:-0}
 [ "$serr" = "0" ] && ok "skhd config clean" || bad "skhd config has $serr error line(s): tail /tmp/skhd_$USER.err.log"
 
-# The whole design rests on the two configs being disjoint. A chord bound in
-# both fires twice, which is exactly the bug that retired skhd the first time.
-clash=$(/usr/bin/python3 - <<'PY'
-import re, os
-MODS={'alt','cmd','ctrl','shift'}
-A={'0x2b':'comma','0x2f':'period','0x2c':'slash','return':'enter','escape':'esc','backtick':'grave'}
-def canon(k): k=k.lower(); return A.get(k,k)
-def aero():
-    out=set(); table=None
-    for l in open(os.path.expanduser('~/.aerospace.toml')):
-        s=l.strip()
-        if s.startswith('[') and s.endswith(']'): table=s; continue
-        if table!='[mode.main.binding]': continue
-        m=re.match(r'^([a-z0-9-]+)\s*=',s)
-        if not m: continue
-        p=m.group(1).split('-')
-        out.add((frozenset(x for x in p if x in MODS), canon('-'.join(x for x in p if x not in MODS))))
-    return out
-def skhd():
-    out=set(); block=None
-    for l in open(os.path.expanduser('~/.config/skhd/skhdrc')):
-        s=l.strip()
-        # per-app blocks: `chord [` ... `* : cmd` ... `]`
-        if s.endswith('['): block=s[:-1].strip(); continue
-        if s==']': block=None; continue
-        if block and s.startswith('*'): s=block+s[1:]
-        if s.startswith('#') or s.startswith('.') or ':' not in s: continue
-        lhs=s.split('#')[0].split(':',1)[0].strip()
-        if not lhs: continue
-        if '-' in lhs:
-            m,_,k=lhs.rpartition('-'); mods=[x.strip() for x in m.split('+') if x.strip()]
-        else: mods,k=[],lhs
-        out.add((frozenset(mods),canon(k.strip())))
-    return out
-for mods,k in sorted(aero()&skhd(), key=str):
-    print('+'.join(sorted(mods))+'-'+k)
-PY
-)
-[ -z "$clash" ] && ok "aerospace/skhd bindings disjoint" || bad "chords bound in BOTH (they will double-fire): $(echo "$clash" | tr '\n' ' ')"
+# The whole design rests on the two configs being disjoint: skhd's event tap
+# takes a chord first, so a chord in both never reaches Spaceman.
+clash=$("$HOME/.local/bin/macarchy" bindings --json | /usr/bin/python3 -c '
+import json, sys
+seen = {}
+for r in json.load(sys.stdin):
+    c = r["chord"]
+    seen.setdefault(c, set()).add(r["tool"])
+print(" ".join(sorted(c for c, tools in seen.items() if len(tools) > 1)))')
+[ -z "$clash" ] && ok "spaceman/skhd/ghostty bindings disjoint" || bad "chords bound in two tools (they will double-fire): $(echo "$clash" | tr '\n' ' ')"
+# A PC keyboard's Win key is ⌘ to macOS; omarchy-mac-keyboard-super swaps it
+# with Alt so Win is SUPER (⌥), as on Omarchy.
+defaults -currentHost read -g 2>/dev/null | /usr/bin/grep -q 'com.apple.keyboard.modifiermapping' \
+  && ok "Win key is SUPER (keyboard swap set)" || bad "Win key is ⌘, not SUPER (omarchy-mac-keyboard-super, then reconnect the keyboard)"
 
-[ "$(defaults read NSGlobalDomain _HIHideMenuBar 2>/dev/null)" = "1" ] && ok "menu bar auto-hide set" || bad "menu bar (Control Center > hide menu bar > Always)"
-[ "$(defaults read com.apple.spaces spans-displays 2>/dev/null)" = "1" ] && ok "displays share spaces (AeroSpace recommends)" || bad "spans-displays (defaults write com.apple.spaces spans-displays -bool true; killall SystemUIServer)"
-# One macOS desktop per display: AeroSpace sees only the current one, and macOS
+[ "$(defaults read com.apple.spaces spans-displays 2>/dev/null)" = "1" ] && ok "displays share spaces" || bad "spans-displays (defaults write com.apple.spaces spans-displays -bool true; killall SystemUIServer)"
+# One macOS desktop per display: Spaceman's workspaces replace them, and macOS
 # slides left/right whenever an app on another desktop activates.
 spaces=$(defaults export com.apple.spaces - 2>/dev/null | plutil -convert json -o - - 2>/dev/null |
   /usr/bin/python3 -c 'import json,sys; print(max(len(m.get("Spaces",[])) for m in json.load(sys.stdin)["SpacesDisplayConfiguration"]["Management Data"]["Monitors"]))' 2>/dev/null)
-[ "${spaces:-1}" -le 1 ] && ok "one macOS desktop (no Spaces slide, AeroSpace sees every window)" \
+[ "${spaces:-1}" -le 1 ] && ok "one macOS desktop (no Spaces slide)" \
   || bad "$spaces macOS desktops: remove the extras in Mission Control (⌃↑, hover a desktop, ×)"
 
 nc -z 127.0.0.1 5900 >/dev/null 2>&1 && ok "screen sharing (5900)" || bad "screen sharing (sudo launchctl kickstart -k system/com.apple.screensharing)"
-[ -x "$HOME/.local/bin/omarchy-mac-switch-user" ] && ok "switch-user (bar > power menu)" || bad "switch-user helper missing"
+[ -x "$HOME/.local/bin/omarchy-mac-switch-user" ] && ok "switch-user (power menu)" || bad "switch-user helper missing"
 [ "$(defaults read com.apple.WindowManager EnableTilingByEdgeDrag 2>/dev/null)$(defaults read com.apple.WindowManager EnableTilingOptionAccelerator 2>/dev/null)" = "00" ] \
-  && ok "macOS window tiling off (AeroSpace owns tiling)" || bad "macOS tiling still on (run macos-defaults.sh)"
-pgrep -xq ghostty && ok "ghostty running (⌥S quick terminal ready)" || bad "ghostty not running (open -a Ghostty; macos-defaults.sh adds the login item)"
+  && ok "macOS window tiling off (Spaceman owns tiling)" || bad "macOS tiling still on (run macos-defaults.sh)"
+pgrep -xq ghostty && ok "ghostty running (⌥\` quick terminal ready)" || bad "ghostty not running (open -a Ghostty; macos-defaults.sh adds the login item)"
 [ "$(pmset -g | awk '$1=="autorestart"{print $2}')" = 1 ] && ok "restarts after power loss" || bad "autorestart off (sudo pmset -a autorestart 1)"
 [ -f "$HOME/Library/KeyBindings/DefaultKeyBinding.dict" ] && ok "Linux text keys (⌃←/→ words, Home/End)" || bad "text keys (run macos-defaults.sh)"
 # Optional: the one Omarchy chord that needs a hand-made Shortcuts automation.
 /usr/bin/shortcuts list 2>/dev/null | /usr/bin/grep -qx "Toggle Do Not Disturb" && ok "do-not-disturb shortcut" ||
-  printf '  note    ⌥⌃, needs a Shortcut named "Toggle Do Not Disturb" (see omarchy-mac-dnd)\n'
+  printf '  note    ⌥⌃⌘, needs a Shortcut named "Toggle Do Not Disturb" (see omarchy-mac-dnd)\n'
 
 [ $FAIL -eq 0 ] && echo "all good" || osascript -e 'display notification "Run omarchy-mac-doctor in a terminal" with title "Omarchy: something needs attention"'
 exit $FAIL

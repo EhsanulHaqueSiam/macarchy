@@ -1,0 +1,17 @@
+#!/bin/bash
+# Omarchy's agents panel (⌥⌃X) and agent workspace (⌥U): here the agents run in
+# T3 Code, so both bring it up.
+#
+#   omarchy-mac-agents          show T3 Code
+#   omarchy-mac-agents toggle   show it, or hide it when it is already in front
+
+app=$(ls -d "/Applications/T3 Code.app" "/Applications/T3 Code (Nightly).app" 2>/dev/null | head -1)
+[ -n "$app" ] || { echo "T3 Code is not in /Applications" >&2; exit 1; }
+name=$(basename "$app" .app)
+
+front=$(lsappinfo info -only name "$(lsappinfo front)" 2>/dev/null | sed -n 's/.*="\(.*\)"/\1/p')
+if [ "$1" = toggle ] && [ "$front" = "$name" ]; then
+  # Needs skhd's Automation grant for System Events, as the ⌥⌃A mixer chord does.
+  exec /usr/bin/osascript -e "tell application \"System Events\" to set visible of process \"$name\" to false"
+fi
+exec /usr/bin/open -a "$app"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SUPER+CTRL+COMMA: toggle Do Not Disturb (Omarchy's notification silencing).
+# SUPER+CTRL+ALT+COMMA (⌥⌃⌘,): toggle Do Not Disturb (Omarchy's notification silencing).
 #
 # macOS has no CLI for Focus, so this runs a one-action Shortcuts automation.
 # Make it once in Shortcuts.app: new shortcut named "Toggle Do Not Disturb",

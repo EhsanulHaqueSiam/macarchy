@@ -1,0 +1,33 @@
+#!/bin/bash
+# Omarchy's browser and web app chords: open the system's default browser, as
+# omarchy-launch-browser does, so they follow System Settings › Desktop & Dock ›
+# Default web browser.
+#
+#   omarchy-mac-browser             new window (⌥⇧Return, ⌥⇧B)
+#   omarchy-mac-browser --private   private window (⌥⇧⌘B)
+#   omarchy-mac-browser --app URL   URL as its own app window (omarchy-mac-webapp)
+#
+# Private and app windows need a Chromium or Firefox family browser; Safari has
+# no command-line flag for either, so it gets a normal window.
+
+LS=~/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist
+id=$(plutil -convert json -o - "$LS" 2>/dev/null | /usr/bin/python3 -c '
+import json, sys
+for h in json.load(sys.stdin).get("LSHandlers", []):
+    if h.get("LSHandlerURLScheme") == "https":
+        print(h.get("LSHandlerRoleAll", "")); break')
+id=${id:-com.apple.safari}
+
+app=$(mdfind "kMDItemCFBundleIdentifier == '$id'" | head -1)
+family=other
+for f in "$app"/Contents/Frameworks/*{Chromium,Chrome,Brave,Edge}*; do [ -e "$f" ] && family=chromium; done
+for f in "$app"/Contents/MacOS/{firefox,zen}; do [ -e "$f" ] && family=firefox; done
+
+case "$1:$family" in
+  --private:chromium) exec /usr/bin/open -n -b "$id" --args --incognito ;;
+  --private:firefox)  exec /usr/bin/open -n -b "$id" --args --private-window ;;
+  --app:chromium)     exec /usr/bin/open -n -b "$id" --args --app="$2" ;;
+  --app:firefox)      exec /usr/bin/open -n -b "$id" --args --new-window "$2" ;;
+  --app:*)            exec /usr/bin/open -b "$id" "$2" ;;
+  *)                  exec /usr/bin/open -b "$id" ;;
+esac

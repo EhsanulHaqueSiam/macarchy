@@ -1,4 +1,4 @@
 #!/bin/bash
-# SUPER+K: searchable keybindings, generated live from ~/.aerospace.toml.
+# SUPER+K: searchable keybindings, generated live from the Spaceman and skhd configs.
 exec ~/.local/bin/omarchy-mac-run \
   '~/.local/bin/omarchy-mac-keys-gen | fzf --ansi --reverse --prompt="keybinding> " --header="Omarchy on macOS" >/dev/null'

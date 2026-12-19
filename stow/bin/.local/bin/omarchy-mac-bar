@@ -1,0 +1,13 @@
+#!/bin/bash
+# omarchy-mac-bar [toggle|on|off]  (SUPER+SHIFT+SPACE: toggle the top bar)
+#
+# The top bar is the macOS menu bar, with Spaceman's workspace item in it.
+# "off" auto-hides it. `defaults write _HIHideMenuBar` needs a logout on macOS
+# 26+; the System Events `dock preferences` property applies at once.
+set -uo pipefail
+prop(){ osascript -e "tell application \"System Events\" to tell dock preferences to $1" 2>/dev/null; }
+action=${1:-toggle}
+if [ "$action" = toggle ]; then
+  [ "$(prop 'get autohide menu bar')" = true ] && action=on || action=off
+fi
+[ "$action" = on ] && prop 'set autohide menu bar to false' || prop 'set autohide menu bar to true'

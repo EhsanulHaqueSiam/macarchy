@@ -7,8 +7,9 @@ each against what this Mac really runs:
 
   bindings  every default binding: same chord here, or a line in
             omarchy-parity.tsv saying where it went and why
-  bar       every default bar widget: a SketchyBar item (or chord) that exists
-  feel      layout, gaps, borders, focus, key repeat and scrolling
+  bar       every default bar widget: where the Mac shows it instead (the macOS
+            menu bar, Spaceman's item in it, or a chord)
+  feel      layout, gaps, focus ring, focus follows mouse, key repeat and scrolling
 
 Exits 1 when anything is missing or a listed replacement no longer exists, so an
 Omarchy update that adds a binding fails here. Live behaviour is checked by
@@ -66,7 +67,7 @@ MODS = {"SUPER": "alt", "ALT": "cmd", "CTRL": "ctrl", "SHIFT": "shift"}
 OKEY = {"RETURN": "return", "SPACE": "space", "TAB": "tab", "ESCAPE": "escape", "BACKSPACE": "backspace",
         "DELETE": "delete", "Home": "home", "grave": "grave", "comma": "comma", "PERIOD": "period",
         "SLASH": "slash", "semicolon": "semicolon", "PRINT": "f13",
-        "code:20": "minus", "code:21": "equal", "code:34": "lbracket", "code:35": "rbracket"}
+        "code:20": "minus", "code:21": "equal", "code:49": "grave", "code:34": "lbracket", "code:35": "rbracket"}
 OKEY.update({f"code:{n}": str((n - 9) % 10) for n in range(10, 20)})   # code:10..19 = 1..9,0
 MKEY = {"enter": "return", "backtick": "grave", "esc": "escape", "0x2c": "slash", "0x2b": "comma",
         "0x2f": "period", "0x32": "grave", "0x29": "semicolon", "0x1b": "minus", "0x18": "equal"}
@@ -76,24 +77,18 @@ def omarchy_chord(chord):
     key = next((p for p in parts if p not in MODS), "")
     return frozenset(MODS[p] for p in parts if p in MODS), OKEY.get(key, OKEY.get(key.upper(), key.lower()))
 
-def mac_chord(chord, tool="aerospace"):
-    if tool == "aerospace":
-        p = chord.split("-")
-        mods, key = [x for x in p if x in MODS.values()], "-".join(x for x in p if x not in MODS.values())
-    else:
-        m, _, key = chord.rpartition("-")
-        mods = [x.strip() for x in m.split("+") if x.strip()]
+def mac_chord(chord):
+    """macarchy's canonical chord (ctrl+alt+key, from `macarchy bindings`) or the
+    dash form omarchy-parity.tsv uses (alt-ctrl-cmd-e)."""
+    p = chord.split("+") if "+" in chord else chord.split("-")
+    mods, key = [x for x in p if x in MODS.values()], "-".join(x for x in p if x not in MODS.values())
     key = key.strip().lower()
     return frozenset(mods), MKEY.get(key, key)
 
 # --- this Mac's side ------------------------------------------------------
 def mac_bindings():
     rows = json.loads(run(os.path.join(HOME, ".local/bin/macarchy"), "bindings", "--json") or "[]")
-    return {mac_chord(r["chord"], r["tool"]): r for r in rows}
-
-def bar_items():
-    try: return set(json.loads(run("sketchybar", "--query", "bar"))["items"])
-    except (ValueError, KeyError): return set()
+    return {mac_chord(r["chord"]): r for r in rows}
 
 def exceptions():
     table = {}
@@ -103,10 +98,9 @@ def exceptions():
             table[(kind, name)] = (status, mac, note)
     return table
 
-def target_exists(mac, macs, items):
+def target_exists(mac, macs):
     if not mac: return True
     if mac.startswith("app:"): return os.path.isdir(f"/Applications/{mac[4:]}.app")
-    if mac.startswith("item:"): return all(i in items for i in mac[5:].split(","))
     if mac.startswith("bin:"): return subprocess.run(["pgrep", "-xq", mac[4:]]).returncode == 0
     return mac_chord(mac) in macs
 
@@ -118,7 +112,7 @@ def same_job(omarchy_desc, mac_desc):
     a, b = (re.sub(r"[^a-z0-9 ]", " ", d.lower()) for d in (omarchy_desc, mac_desc))
     return SequenceMatcher(None, a, b).ratio() >= 0.6 or bool((set(a.split()) & set(b.split())) - STOP)
 
-def check(kind, name, desc, macs, items, table):
+def check(kind, name, desc, macs, table):
     """One Omarchy binding or widget -> (status, what macarchy has, note)."""
     listed = table.get((kind, name))
     if kind == "bind" and omarchy_chord(name) in macs:
@@ -131,43 +125,38 @@ def check(kind, name, desc, macs, items, table):
     if (kind, name) not in table:
         return "missing", "", "no Mac chord and no omarchy-parity.tsv entry"
     status, mac, note = table[(kind, name)]
-    if status == "moved" and not target_exists(mac, macs, items):
+    if status == "moved" and not target_exists(mac, macs):
         return "broken", mac, f"listed replacement does not exist. {note}".strip()
     return status, mac, note
 
 # --- look and feel: Omarchy's values against the Mac's ----------------------
 def feel(cfg):
-    toml = open(os.path.join(HOME, ".aerospace.toml")).read()
-    def gap(name):
-        m = re.search(rf"^{re.escape(name)}\s*=\s*(.+)$", toml, re.M)
-        return int(re.findall(r"\d+", m.group(1))[-1]) if m else None   # last number = external displays
+    def sm(key):
+        return run("/opt/homebrew/bin/spaceman", "config", "get", key).strip()
+    def num(key):
+        try: return int(sm(key))
+        except ValueError: return None
     def default(key):
         try: return int(run("defaults", "read", "-g", key).strip())
         except ValueError: return None
-    bar = json.loads(run("sketchybar", "--query", "bar") or "{}").get("height", 0)
-    bordersrc = open(os.path.join(HOME, ".config/borders/bordersrc")).read()
-    width = float((re.search(r"width=([\d.]+)", bordersrc) or [None, "0"])[1])
-    autoraise = open(os.path.join(HOME, ".config/AutoRaise/config")).read()
-    focus_only = "delay=0" in autoraise and "focusDelay=1" in autoraise
     key_rate, key_delay = default("KeyRepeat"), default("InitialKeyRepeat")   # macOS units of 15 ms
     natural = default("com.apple.swipescrolldirection")
     near = lambda a, b: a is not None and abs(a - b) <= 0.2 * b
     o = lambda k, d=None: cfg.get(k, d)
     gi, go = int(o("general.gaps_in", 0)), int(o("general.gaps_out", 0))
-    inner = (gap("inner.horizontal"), gap("inner.vertical"))
-    outer = (gap("outer.left"), gap("outer.right"), gap("outer.bottom"))
+    inner, edges = num("gaps.inner"), [num(f"gaps.{e}") for e in ("top", "bottom", "left", "right")]
     rows = [
-        ("general.layout", o("general.layout"), "omarchy-mac-dwindle" in toml and "same", "dwindle via omarchy-mac-dwindle", ""),
-        ("general.gaps_in", gi, inner == (2 * gi, 2 * gi) and "same", f"inner {inner[0]}", "AeroSpace counts the whole gap between windows: 2 x gaps_in"),
-        ("general.gaps_out", go, outer == (go,) * 3 and gap("outer.top") == go + bar and "same",
-         f"outer {outer[0]}, top {gap('outer.top')} (= bar {bar} + {go})", ""),
-        ("general.border_size", o("general.border_size"), width == float(o("general.border_size", 0)) and "same" or "adapted",
-         f"JankyBorders {width:g}", "wider, so it shows around macOS's rounded, shadowed windows"),
-        ("decoration.rounding", o("decoration.rounding"), "impossible", "rounded", "macOS windows are always rounded; the border follows them"),
+        ("general.layout", o("general.layout"), sm("layout") == o("general.layout") and "same", f"Spaceman layout {sm('layout')}", ""),
+        ("general.gaps_in", gi, inner == 2 * gi and "same", f"inner {inner}", "Spaceman counts the whole gap between windows: 2 x gaps_in"),
+        ("general.gaps_out", go, edges == [go] * 4 and "same", "edges " + "/".join(map(str, edges)), "top is below the macOS menu bar"),
+        ("general.border_size", o("general.border_size"), sm("labs.focus_border") == "true" and "adapted",
+         "Spaceman focus ring", "a fixed ring around the focused window, not Hyprland's themed border"),
+        ("decoration.rounding", o("decoration.rounding"), "impossible", "rounded", "macOS windows are always rounded"),
         ("decoration.shadow.enabled", o("decoration.shadow.enabled"), "impossible", "macOS shadows", "macOS draws every window's shadow"),
         ("decoration.blur.enabled", o("decoration.blur.enabled"), "same", "no blur", ""),
-        ("animations.enabled", o("animations.enabled"), "impossible", "instant", "AeroSpace has no animations, so switching is instant"),
-        ("input.follow_mouse", o("input.follow_mouse"), focus_only and "same", "AutoRaise, focus without raise", ""),
+        ("animations.enabled", o("animations.enabled"), "impossible", "instant", "Spaceman moves windows without animation"),
+        ("input.follow_mouse", o("input.follow_mouse"), sm("labs.focus_follows_mouse") == "true" and "close",
+         "Spaceman focus follows mouse", "focuses after the pointer rests ~150 ms on a tile; floats are never hovered"),
         ("input.repeat_rate", o("input.repeat_rate"), key_rate and near(1000 / (key_rate * 15), float(o("input.repeat_rate", 0))) and "close",
          f"{1000 / (key_rate * 15):.0f}/s" if key_rate else "unset", "macOS's nearest repeat step"),
         ("input.repeat_delay", o("input.repeat_delay"), key_delay and near(key_delay * 15, float(o("input.repeat_delay", 0))) and "close",
@@ -182,10 +171,10 @@ def main():
     args = sys.argv[1:]
     root = args[args.index("--omarchy") + 1] if "--omarchy" in args else None
     binds, cfg, widgets = read_omarchy(root or fetch_upstream())
-    macs, items, table = mac_bindings(), bar_items(), exceptions()
+    macs, table = mac_bindings(), exceptions()
     sections = {
-        "bindings": [(c, d, *check("bind", c, d, macs, items, table)) for c, d in binds.items()],
-        "bar": [(w, "", *check("widget", w, "", macs, items, table)) for w in widgets],
+        "bindings": [(c, d, *check("bind", c, d, macs, table)) for c, d in binds.items()],
+        "bar": [(w, "", *check("widget", w, "", macs, table)) for w in widgets],
         "feel": [(k, v, s, m, n) for k, v, s, m, n in feel(cfg)],
     }
     stale = [n for (k, n) in table if (k == "bind" and n not in binds) or (k == "widget" and n not in widgets)]

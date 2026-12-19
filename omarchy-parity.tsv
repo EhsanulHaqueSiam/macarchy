@@ -12,22 +12,27 @@
 #           impossible macOS cannot do it
 #           na         does not apply to this Mac (no laptop lid, touchpad, JIS keys)
 #           skip       left out on purpose
-#   mac     moved: an AeroSpace-style chord (alt-ctrl-cmd-e), app:<Name> for an
-#           app in /Applications, item:<name>[,<name>] for SketchyBar items,
-#           bin:<name> for a running helper from ~/.local/bin
+#   mac     moved: a chord (alt-ctrl-cmd-e), app:<Name> for an app in
+#           /Applications, bin:<name> for a running process
 #
 # Omarchy SUPER = alt (⌥), ALT = cmd (⌘), CTRL = ctrl, SHIFT = shift.
 
 bind	CTRL + ALT + DELETE	moved	ctrl-cmd-backspace	the Mac "delete" key is backspace; on a PC keyboard press Backspace
-bind	SUPER + S	moved	alt-backtick	⌥S is the Ghostty quick terminal; the scratchpad keeps ⌥`
-bind	SUPER + mouse:272	moved	bin:omarchy-mac-mouse	⌥-drag moves a float, or lifts a tile (ghost + drop preview) into the tile under the pointer
-bind	SUPER + mouse:273	moved	bin:omarchy-mac-mouse	⌥-right-drag resizes a float, or moves a tile's split edge
-bind	SUPER + ALT + UP	adapted		Omarchy groups are AeroSpace containers: join-with stacks the pair
-bind	SUPER + ALT + DOWN	adapted		Omarchy groups are AeroSpace containers: join-with stacks the pair
-bind	SUPER + mouse_down	moved	bin:omarchy-mac-mouse	⌥-scroll down: next workspace (one step per trackpad swipe)
-bind	SUPER + mouse_up	moved	bin:omarchy-mac-mouse	⌥-scroll up: previous workspace
-bind	SUPER + ALT + mouse_down	moved	bin:omarchy-mac-mouse	⌥⌘-scroll down: next window in the group
-bind	SUPER + ALT + mouse_up	moved	bin:omarchy-mac-mouse	⌥⌘-scroll up: previous window in the group
+bind	CTRL + ALT + TAB	moved	ctrl-cmd-tab	same chord as former workspace (⌥⌃Tab); ⌃⌘Tab steps focus to the display on the right
+bind	CTRL + ALT + SHIFT + TAB	moved	ctrl-shift-cmd-tab	⌃⌘⇧Tab steps focus to the display on the left
+bind	SUPER + mouse:272	adapted		Spaceman drags tiles by the title bar (no modifier): drop on a tile to swap, near an edge to split
+bind	SUPER + mouse:273	adapted		Spaceman resizes tiles by dragging the edge between them
+bind	SUPER + ALT + UP	adapted		Omarchy groups have no macOS analog: moving a tile onto its neighbour nests the pair
+bind	SUPER + ALT + DOWN	adapted		Omarchy groups have no macOS analog: moving a tile onto its neighbour nests the pair
+bind	SUPER + mouse_down	adapted		three-finger trackpad swipe steps through workspaces (Spaceman)
+bind	SUPER + mouse_up	adapted		three-finger trackpad swipe steps through workspaces (Spaceman)
+bind	SUPER + ALT + mouse_down	moved	alt-cmd-tab	next window in the group is ⌥⌘Tab
+bind	SUPER + ALT + mouse_up	moved	alt-shift-cmd-tab	previous window in the group is ⌥⇧⌘Tab
+bind	SUPER + ALT + code:10	adapted		no group tabs to index: ⌥⌘Tab cycles the stack
+bind	SUPER + ALT + code:11	adapted		no group tabs to index: ⌥⌘Tab cycles the stack
+bind	SUPER + ALT + code:12	adapted		no group tabs to index: ⌥⌘Tab cycles the stack
+bind	SUPER + ALT + code:13	adapted		no group tabs to index: ⌥⌘Tab cycles the stack
+bind	SUPER + ALT + code:14	adapted		no group tabs to index: ⌥⌘Tab cycles the stack
 bind	SUPER + BACKSPACE	impossible		macOS cannot change another app's window opacity without disabling SIP
 bind	SUPER + ALT + code:34	impossible		no webcam overlay on macOS
 bind	SUPER + ALT + code:35	impossible		no webcam overlay on macOS
@@ -44,6 +49,16 @@ bind	SUPER + SHIFT + I	native		macOS switches input sources with ⌃Space
 bind	CTRL + SPACE	na		fcitx terminal prefix; macOS input sources use ⌃Space themselves
 bind	switch:on:Lid Switch	na		no laptop lid
 bind	switch:off:Lid Switch	na		no laptop lid
+bind	switch:on:cros_ec_buttons	na		no laptop lid
+bind	switch:off:cros_ec_buttons	na		no laptop lid
+bind	switch:on:gpio-keys	na		no laptop lid
+bind	switch:off:gpio-keys	na		no laptop lid
+bind	XF86WebCam	na		no camera privacy key on this keyboard
+bind	XF86CameraAccessToggle	na		no camera privacy key on this keyboard
+bind	CTRL + XF86MonBrightnessDown	na		no keyboard backlight
+bind	CTRL + XF86MonBrightnessUp	na		no keyboard backlight
+bind	XF86PerformanceMode	na		a Mac mini has no power profiles
+bind	XF86Display	na		no display key on this keyboard
 bind	switch:on:Apple SMC power/lid events	na		no laptop lid
 bind	switch:off:Apple SMC power/lid events	na		no laptop lid
 bind	XF86AudioRaiseVolume	native		macOS handles the volume keys
@@ -68,7 +83,7 @@ bind	SHIFT + XF86AudioPause	impossible		skhd cannot see media keys
 bind	SHIFT + XF86AudioPlay	impossible		skhd cannot see media keys
 bind	ALT + XF86AudioPlay	impossible		skhd cannot see media keys
 bind	ALT + SHIFT + XF86AudioPlay	impossible		skhd cannot see media keys
-bind	XF86Calculator	impossible		skhd cannot see media keys; Calculator is ⌥⌃Q
+bind	XF86Calculator	impossible		skhd cannot see media keys; Calculator is ⌥⇧Q
 bind	XF86AudioMicMute	na		no microphone on this Mac
 bind	XF86KbdBrightnessUp	na		no backlit keyboard
 bind	XF86KbdBrightnessDown	na		no backlit keyboard
@@ -77,17 +92,23 @@ bind	XF86TouchpadToggle	na		no touchpad
 bind	XF86TouchpadOn	na		no touchpad
 bind	XF86TouchpadOff	na		no touchpad
 
-widget	omarchy.menu	moved	item:logo
-widget	omarchy.workspaces	moved	item:space.1,workspaces	1-5 always, occupied up to 10, focused as a dot
-widget	omarchy.indicators	moved	item:indicators
-widget	omarchy.clock	moved	item:clock
-widget	omarchy.system-update	moved	item:updates
-widget	omarchy.bluetooth	moved	item:bluetooth
-widget	omarchy.network	moved	item:wifi
-widget	omarchy.audio	moved	item:volume
-widget	omarchy.monitor	moved	item:monitor
-widget	omarchy.power	moved	item:power
+widget	omarchy.menu	moved	alt-space	the Omarchy menu is ⌥Space (Tinycast); the  menu sits where Omarchy's logo does
+widget	omarchy.workspaces	moved	app:Spaceman	Spaceman's menu bar item shows each display's workspace; its HUD shows them all on switch
+widget	omarchy.indicators	native		Focus (do not disturb) and night shift show in the macOS menu bar
+widget	omarchy.clock	native		the macOS menu bar clock
+widget	omarchy.system-update	native		macOS shows updates in System Settings; brew updates run from the shell
+widget	omarchy.bluetooth	native		Control Center's Bluetooth item in the macOS menu bar
+widget	omarchy.network	native		Control Center's Wi-Fi item in the macOS menu bar
+widget	omarchy.audio	native		Control Center's Sound item; Vorssaint's mixer item for per-app volume
+widget	omarchy.monitor	native		Control Center's Display item in the macOS menu bar
+widget	omarchy.power	native		the macOS menu bar battery item (power menu is ⌥⌃P)
 widget	omarchy.elsewhen	moved	alt-ctrl-cmd-e	the world clock is a chord (Clock app), not a bar widget
 widget	omarchy.weather	moved	alt-ctrl-cmd-w	weather is a chord, not a bar widget
-widget	omarchy.tray	impossible		macOS status items live in the menu bar behind the bar; ⌥⇧Space shows it
+widget	omarchy.tray	native		macOS status items live in the menu bar
 widget	omarchy.keyboard-layout	na		one keyboard layout
+bind	SUPER + SHIFT + code:49	impossible		the Quake console is Ghostty's quick terminal (⌥`), which holds only its own terminal
+bind	SUPER + D	impossible		Omarchy's voice agent (omarchy-voice) has no macOS build
+bind	SUPER + CTRL + BACKSPACE	impossible		macOS cannot force another app's window to a square aspect
+widget	omarchy.camera	native		macOS shows its own camera-in-use dot in the menu bar
+widget	omarchy.agents	moved	alt-ctrl-x	the agents run in T3 Code: ⌥⌃X brings it up
+widget	omarchy.mv7plus	na		no Shure MV7+ attached

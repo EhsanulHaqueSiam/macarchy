@@ -12,14 +12,14 @@ if "<!-- gallery -->" in text:
 have = lambda n: os.path.exists(os.path.join(repo, "docs", n))
 rows = []
 if have("bar.png"):
-    rows.append("![The bar](docs/bar.png)\n")
+    rows.append("![The menu bar](docs/bar.png)\n")
 if have("demo.gif"):
-    rows.append("Workspace switching, split flipping and grouping:\n\n![demo](docs/demo.gif)\n")
+    rows.append("Workspace switching, split flipping and Fullscreen Layout:\n\n![demo](docs/demo.gif)\n")
 
-tiles = [("tiling-three-columns.png", "Three columns"),
+tiles = [("tiling-dwindle.png", "Dwindle"),
          ("tiling-vertical-split.png", "After OPT+J"),
          ("tiling-mixed-split.png", "After OPT+CMD+Left"),
-         ("tiling-accordion.png", "Accordion")]
+         ("tiling-fullscreen-layout.png", "Fullscreen Layout (OPT+F)")]
 tiles = [(f, c) for f, c in tiles if have(f)]
 if tiles:
     rows.append("| " + " | ".join(c for _, c in tiles) + " |")

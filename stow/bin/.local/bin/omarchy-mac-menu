@@ -6,7 +6,6 @@ case "$c" in
   Restart)       osascript -e 'tell app "System Events" to restart' ;;
   "Shut Down")   osascript -e 'tell app "System Events" to shut down' ;;
   "Log Out")     osascript -e 'tell app "System Events" to log out' ;;
-  "Relaunch WM") killall AeroSpace; open -a AeroSpace
-                 /opt/homebrew/bin/brew services restart borders
-                 /opt/homebrew/bin/sketchybar --reload ;;
+  # ctl restart puts every window back and exits; it does not relaunch itself.
+  "Relaunch WM") /opt/homebrew/bin/spaceman ctl restart; sleep 1; open -a Spaceman ;;
 esac
