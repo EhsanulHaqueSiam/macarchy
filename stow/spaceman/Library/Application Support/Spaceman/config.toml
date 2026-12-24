@@ -31,8 +31,8 @@ layout = "dwindle"
 # The top bar is the macOS menu bar: Spaceman's item there shows each display's
 # workspace, and the HUD shows them all while switching.
 menu_bar_icon = "full"
-# The pointer follows focus only when focus changes display.
-mouse_follows_focus = "display"
+# The pointer follows focus to the newly focused window, not only across displays.
+mouse_follows_focus = "window"
 update_channel = "dev"
 
 # Hyprland gaps_in = 5 per edge -> 10 between windows; gaps_out = 10.
