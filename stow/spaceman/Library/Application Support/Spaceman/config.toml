@@ -199,6 +199,13 @@ action = "float"
 title_contains = "qemu"
 action = "float"
 
+# Grok Bot's quick chat (⌘Space) is a see-through panel; Spaceman would draw its
+# focus ring around the empty part.
+[[rules]]
+bundle_id = "com.anysphere.sand"
+title_contains = "Point and Chat"
+action = "ignore"
+
 # brew's mpv is a bare binary with no bundle id; its title ends in "- mpv".
 [[rules]]
 title_contains = " - mpv"

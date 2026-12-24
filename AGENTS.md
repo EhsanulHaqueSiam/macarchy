@@ -186,8 +186,11 @@ fails. This bit twice here. Assign, then default: `n=$(grep -c ...); n=${n:-0}`.
 ## Key mapping
 
 Omarchy `SUPER` = `Option`, Omarchy/Hyprland `ALT` = `Command`, `CTRL` = `Control`.
-So `SUPER + SHIFT + ALT + F` is `⌥⇧⌘F`. On a PC keyboard put SUPER on the Win key
-with `omarchy-mac-keyboard-super`.
+So `SUPER + SHIFT + ALT + F` is `⌥⇧⌘F`. `omarchy-mac-keyboard-super` can put SUPER on
+a PC keyboard's Win key, but Siam's Mac mini runs stock: Alt = ⌥ (SUPER), Win = ⌘.
+Don't run the swap there unless asked for it by name. It moves every ⌘ shortcut to Alt,
+and on 2026-12-24 that made T3 Code and Tinycast unusable. ⌥Space is Tinycast and
+⌘Space is Grok Bot's quick chat.
 
 Because SUPER is `⌥`, app shortcuts on `⌥` chords collide. Before binding a new
 chord, check the apps in use (T3 Code's live list: `~/.t3/userdata/keybindings.json`,

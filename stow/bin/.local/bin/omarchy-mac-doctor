@@ -70,10 +70,9 @@ for r in json.load(sys.stdin):
     seen.setdefault(c, set()).add(r["tool"])
 print(" ".join(sorted(c for c, tools in seen.items() if len(tools) > 1)))')
 [ -z "$clash" ] && ok "spaceman/skhd bindings disjoint" || bad "chords bound in two tools (they will double-fire): $(echo "$clash" | tr '\n' ' ')"
-# A PC keyboard's Win key is ⌘ to macOS; omarchy-mac-keyboard-super swaps it
-# with Alt so Win is SUPER (⌥), as on Omarchy.
-defaults -currentHost read -g 2>/dev/null | /usr/bin/grep -q 'com.apple.keyboard.modifiermapping' \
-  && ok "Win key is SUPER (keyboard swap set)" || bad "Win key is ⌘, not SUPER (omarchy-mac-keyboard-super, then reconnect the keyboard)"
+# Either layout is fine: stock (Alt = SUPER, Win = ⌘) or swapped with
+# omarchy-mac-keyboard-super. Report it, never fail on it.
+ok "keyboard: $("$HOME/.local/bin/omarchy-mac-keyboard-super" status)"
 
 [ "$(defaults read com.apple.spaces spans-displays 2>/dev/null)" = "1" ] && ok "displays share spaces" || bad "spans-displays (defaults write com.apple.spaces spans-displays -bool true; killall SystemUIServer)"
 # One macOS desktop per display: Spaceman's workspaces replace them, and macOS
